@@ -1,5 +1,5 @@
 <!--
-  Plantilla HTML - Consola de gestión NIDS
+  Plantilla HTML - Consola de gestión y supervisión NIDS / HIDS
   Autor:
 -->
 <!doctype html>
@@ -7,290 +7,413 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Consola NIDS · ESIME Zacatenco</title>
+  <title>Consola NIDS / HIDS</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
 
-  <!-- Encabezado y controles de conexión -->
-  <header>
-    <div class="marca">
-      <div class="logo">IDS</div>
-      <div>
-        <b>Consola de gestión NIDS</b>
-        <small>ESIME Zacatenco · IPN</small>
-      </div>
-    </div>
-    <span class="pastilla" id="pastilla">
-      <span class="punto"></span>
-      <span id="txtEstado">Desconectado</span>
-    </span>
-    <select id="selInterfaz" title="Tarjeta de red a monitorear">
-      <option>Cargando interfaces…</option>
-    </select>
-    <button id="btnRefrescar" title="Volver a buscar interfaces">↻</button>
-    <button class="exito" id="btnConectar">Conectar</button>
-    <button id="btnProbarDeteccion" class="secundario" title="Simula un escaneo de puertos de prueba para verificar la detección">Probar Detección</button>
-
-    <!-- Control de autenticación de sesión -->
-    <div class="area-auth">
-      <button id="btnAuth" class="secundario">Iniciar Sesión</button>
-    </div>
-  </header>
-
-  <!-- Navegación por pestañas -->
-  <nav>
-    <button class="activa" data-vista="monitor">Monitor</button>
-    <button data-vista="alertas">Alertas<span class="contador" id="cntAlertas" hidden>0</span></button>
-    <button data-vista="bitacora">Bitácora</button>
-    <button data-vista="puertos">Puertos Locales</button>
-    <button data-vista="firewall">Firewall y Auditoría</button>
-    <button data-vista="config">Configuración</button>
-  </nav>
-
-  <!-- Vistas del sistema -->
-  <main>
-    <!-- Panel de monitorización en tiempo real -->
-    <section class="vista activa" id="monitor">
-      <div class="kpis">
-        <div class="kpi"><span>Paquetes</span><b id="kPaq">0</b></div>
-        <div class="kpi"><span>Datos</span><b id="kBytes">0 B</b></div>
-        <div class="kpi"><span>Paquetes/s</span><b id="kPps">0</b></div>
-        <div class="kpi"><span>Alertas altas</span><b id="kAlta" style="color:var(--alta)">0</b></div>
-        <div class="kpi"><span>Medias / bajas</span><b id="kMedBaja">0 / 0</b></div>
-        <div class="kpi"><span>Tiempo conectado</span><b id="kTiempo">00:00:00</b></div>
-      </div>
-
-      <div class="rejilla">
-        <div class="panel">
-          <h3>Paquetes por segundo (últimos 60 s)</h3>
-          <canvas id="grafica" height="200"></canvas>
-        </div>
-        <div class="panel">
-          <h3>Protocolos</h3>
-          <div id="protocolos"><div class="vacio">Sin datos</div></div>
+  <div class="app-shell">
+    <!-- Barra lateral de navegación y mando (Command Rail) -->
+    <aside class="app-sidebar">
+      <div class="sidebar-marca">
+        <div class="logo" role="img" aria-label="Logotipo Institucional"></div>
+        <div class="sidebar-marca-texto">
+          <b>Consola NIDS</b>
+          <small>ESIME Zacatenco</small>
         </div>
       </div>
 
-      <div class="rejilla">
-        <div class="panel">
-          <h3>Tráfico en vivo <button id="btnLimpiar">Limpiar</button></h3>
-          <div class="tabla">
-            <table>
-              <thead>
-                <tr>
-                  <th>Hora</th>
-                  <th>Origen</th>
-                  <th>Destino</th>
-                  <th>Protocolo</th>
-                  <th>Puerto</th>
-                  <th>Tamaño</th>
-                  <th>Info</th>
-                </tr>
-              </thead>
-              <tbody id="tbTrafico">
-                <tr><td colspan="7" class="vacio">Conecta una interfaz para ver el tráfico</td></tr>
-              </tbody>
-            </table>
+      <nav class="sidebar-nav">
+        <button class="activa" data-vista="monitor">
+          <svg class="icono-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span class="nav-etiqueta">Monitor</span>
+        </button>
+
+        <button data-vista="alertas">
+          <svg class="icono-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <span class="nav-etiqueta">Alertas y Bitácora</span>
+          <span class="contador" id="cntAlertas" hidden>0</span>
+        </button>
+
+        <button data-vista="puertos">
+          <svg class="icono-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <line x1="9" y1="1" x2="9" y2="4"></line>
+            <line x1="15" y1="1" x2="15" y2="4"></line>
+            <line x1="9" y1="20" x2="9" y2="23"></line>
+            <line x1="15" y1="20" x2="15" y2="23"></line>
+            <line x1="20" y1="9" x2="23" y2="9"></line>
+            <line x1="20" y1="14" x2="23" y2="14"></line>
+            <line x1="1" y1="9" x2="4" y2="9"></line>
+            <line x1="1" y1="14" x2="4" y2="14"></line>
+          </svg>
+          <span class="nav-etiqueta">Puertos Locales</span>
+        </button>
+
+        <button data-vista="firewall">
+          <svg class="icono-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span class="nav-etiqueta">Firewall y Reglas</span>
+        </button>
+
+        <button data-vista="config">
+          <svg class="icono-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span class="nav-etiqueta">Configuración</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Espacio de trabajo principal -->
+    <div class="app-cuerpo">
+      <!-- Encabezado superior de control y conexión (Command Dock) -->
+      <header class="app-topbar">
+        <div class="topbar-izq">
+          <!-- Contenedor dinámico del selector de red y estado de monitoreo activo -->
+          <div class="control-interfaz-wrapper" id="wrapControlInterfaz">
+            <div class="selector-red-grupo" id="grupoSelectorRed">
+              <select id="selInterfaz" title="Tarjeta de red a monitorear">
+                <option>Cargando interfaces…</option>
+              </select>
+              <button id="btnRefrescar" class="btn-icono" title="Volver a buscar interfaces">↻</button>
+            </div>
+
+            <div class="badge-monitoreo" id="badgeMonitoreo" hidden>
+              <span class="punto-radar"></span>
+              <span class="badge-monitoreo-texto" id="txtMonitoreo">Monitoreando</span>
+            </div>
           </div>
         </div>
-        <div class="panel">
-          <h3>IPs con más tráfico</h3>
-          <div id="origenes"><div class="vacio">Sin datos</div></div>
-        </div>
-      </div>
-    </section>
 
-    <!-- Lista de alertas detectadas -->
-    <section class="vista" id="alertas">
-      <div class="filtros">
-        <select id="fSevAlertas">
-          <option value="">Todas las severidades</option>
-          <option value="alta">Alta</option>
-          <option value="media">Media</option>
-          <option value="baja">Baja</option>
-        </select>
-        <input id="fTextoAlertas" placeholder="Filtrar alertas activas por IP, tipo o descripción...">
-        <button id="btnMarcarTodasAlertas" class="secundario">Marcar todas como revisadas</button>
-        <button id="btnLimpiarAlertas" class="peligro">Limpiar Alertas</button>
-      </div>
-      <div id="listaAlertas">
-        <div class="vacio">No hay alertas. Cuando el motor detecte algo aparecerá aquí.</div>
-      </div>
-    </section>
+        <div class="topbar-der">
+          <button class="exito" id="btnConectar">Conectar</button>
+          <button id="btnProbarDeteccion" class="secundario" title="Simula amenazas de prueba para verificar la detección en tiempo real">Probar Detección</button>
 
-    <!-- Bitácora histórica con filtros -->
-    <section class="vista" id="bitacora">
-      <div class="filtros">
-        <select id="fSev">
-          <option value="">Todas las severidades</option>
-          <option value="alta">Alta</option>
-          <option value="media">Media</option>
-          <option value="baja">Baja</option>
-        </select>
-        <select id="fMetodo">
-          <option value="">Todos los métodos</option>
-          <option value="Anomalía">Anomalía</option>
-          <option value="Firma">Firma</option>
-          <option value="Host IDS">Host IDS (HIDS)</option>
-        </select>
-        <input id="fTexto" placeholder="Buscar IP, tipo o descripción">
-        <button id="btnBuscar">Buscar</button>
-        <button id="btnExportarBitacora" class="secundario">Exportar CSV</button>
-        <button id="btnLimpiarBitacora" class="peligro">Limpiar Bitácora</button>
-      </div>
-      <div class="panel">
-        <div class="tabla" style="max-height:600px">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Fecha</th>
-                <th>Severidad</th>
-                <th>Tipo</th>
-                <th>Método</th>
-                <th>Origen</th>
-                <th>Destino</th>
-                <th>Puerto</th>
-                <th>Descripción</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody id="tbBitacora">
-              <tr><td colspan="10" class="vacio">Sin registros</td></tr>
-            </tbody>
-          </table>
+          <!-- Control de autenticación de sesión -->
+          <div class="area-auth">
+            <button id="btnAuth" class="secundario">Iniciar Sesión</button>
+          </div>
         </div>
-      </div>
-    </section>
+      </header>
 
-    <!-- VISTA: PUERTOS LOCALES (HOST IDS) -->
-    <section class="vista" id="puertos">
-      <!-- Telemetría operativa del equipo local -->
-      <div class="kpis" style="margin-bottom:14px">
-        <div class="kpi"><span>CPU Host</span><b id="kHostCpu">0 %</b><small id="kHostNucleos" style="color:var(--tenue)">- núcleos</small></div>
-        <div class="kpi"><span>Memoria RAM</span><b id="kHostRam">0 %</b><small id="kHostRamMb" style="color:var(--tenue)">0 / 0 MB</small></div>
-        <div class="kpi"><span>Disco Local</span><b id="kHostDisco">0 %</b><small id="kHostDiscoGb" style="color:var(--tenue)">0 GB libres</small></div>
-        <div class="kpi"><span>Procesos Activos</span><b id="kHostProcesos">0</b><small style="color:var(--tenue)">Supervisados</small></div>
-      </div>
+      <!-- Vistas operativas del sistema -->
+      <main class="app-contenido">
 
-      <div class="filtros">
-        <select id="fProtoPuerto">
-          <option value="">Todos los protocolos</option>
-          <option value="TCP">TCP</option>
-          <option value="UDP">UDP</option>
-        </select>
-        <input id="fTextoPuerto" placeholder="Buscar por puerto, proceso o servicio...">
-        <button id="btnRefrescarPuertos">↻ Actualizar Puertos</button>
-      </div>
-      <div class="panel">
-        <h3>Puertos en escucha en el equipo y rutas de proceso</h3>
-        <div class="tabla" style="max-height:600px">
-          <table>
-            <thead>
-              <tr>
-                <th>Proto</th>
-                <th>Puerto</th>
-                <th>Rango IANA</th>
-                <th>Proceso</th>
-                <th>PID</th>
-                <th>Servicio</th>
-                <th>Ruta del ejecutable en disco</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody id="tbPuertos">
-              <tr><td colspan="8" class="vacio">Cargando puertos locales...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
+        <!-- VISTA: MONITOR EN TIEMPO REAL (BENTO GRID ASIMÉTRICO) -->
+        <section class="vista activa" id="monitor">
+          <div class="bento-rejilla">
 
-    <!-- VISTA: FIREWALL Y AUDITORÍA DE MITIGACIÓN -->
-    <section class="vista" id="firewall">
-      <div class="panel">
-        <h3>
-          Reglas activas en Windows Firewall (IPS)
-          <button id="btnRefrescarReglas" class="secundario">↻ Actualizar Reglas</button>
-        </h3>
-        <div class="tabla" style="max-height:300px">
-          <table>
-            <thead>
-              <tr>
-                <th>Nombre de Regla</th>
-                <th>Acción</th>
-                <th>Dirección</th>
-                <th>Protocolo</th>
-                <th>Puerto Local</th>
-                <th>IP Remota</th>
-                <th>Mitigación</th>
-              </tr>
-            </thead>
-            <tbody id="tbReglasFirewall">
-              <tr><td colspan="7" class="vacio">Consultando reglas del firewall...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+            <!-- Tarjeta Hero: Pulso de tráfico y canvas de telemetría -->
+            <div class="bento-tarjeta bento-hero">
+              <div class="bento-hero-cabecera">
+                <div class="hero-pps-bloque">
+                  <span class="etiqueta-sub">Rendimiento en Vivo</span>
+                  <div class="hero-pps-valor">
+                    <b id="kPps">0</b>
+                    <span class="hero-pps-unidad">paquetes/s</span>
+                  </div>
+                </div>
 
-      <div class="panel">
-        <h3>
-          Registro de auditoría de bloqueos y retiros
-          <button id="btnRefrescarAuditoria" class="secundario">↻ Actualizar Auditoría</button>
-        </h3>
-        <div class="filtros">
-          <select id="fAccionAuditoria">
-            <option value="">Todas las acciones</option>
-            <option value="BLOQUEO">Bloqueos</option>
-            <option value="DESBLOQUEO">Desbloqueos</option>
-          </select>
-          <select id="fEstadoAuditoria">
-            <option value="">Todos los estados</option>
-            <option value="ACTIVO">Activos</option>
-            <option value="RETIRADO">Retirados</option>
-            <option value="FALLIDO">Fallidos</option>
-          </select>
-          <input id="fTextoAuditoria" placeholder="Buscar por objetivo, solicitante o detalle...">
-          <button id="btnExportarAuditoria" class="secundario">Exportar CSV</button>
-          <button id="btnLimpiarAuditoria" class="peligro">Limpiar Auditoría</button>
-        </div>
-        <div class="tabla" style="max-height:450px">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Acción</th>
-                <th>Tipo</th>
-                <th>Objetivo</th>
-                <th>Solicitado por</th>
-                <th>IP Origen</th>
-                <th>Fecha Aplicación</th>
-                <th>Fecha Retiro</th>
-                <th>Retirado por</th>
-                <th>Estado</th>
-                <th>Detalle</th>
-              </tr>
-            </thead>
-            <tbody id="tbAuditoria">
-              <tr><td colspan="11" class="vacio">Sin registros de auditoría</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
+                <div class="hero-kpis-fila">
+                  <div class="kpi-mini">
+                    <span>Paquetes</span>
+                    <b id="kPaq">0</b>
+                  </div>
+                  <div class="kpi-mini">
+                    <span>Volumen</span>
+                    <b id="kBytes">0 B</b>
+                  </div>
+                  <div class="kpi-mini">
+                    <span>Sesión</span>
+                    <b id="kTiempo">00:00:00</b>
+                  </div>
+                </div>
+              </div>
 
-    <!-- Parámetros del sistema -->
-    <section class="vista" id="config">
-      <div class="panel">
-        <h3>Parámetros del motor de detección</h3>
-        <div class="form" id="formConfig"></div>
-        <div style="margin-top:16px">
-          <button class="primario" id="btnGuardar">Guardar configuración</button>
-        </div>
-      </div>
-    </section>
-  </main>
+              <div class="bento-grafica-wrap">
+                <div class="grafica-rotulo">Paquetes por segundo (historial últimos 60 segundos)</div>
+                <canvas id="grafica" height="150"></canvas>
+              </div>
+            </div>
+
+            <!-- Tarjeta de Radar de Seguridad y Amenazas -->
+            <div class="bento-tarjeta bento-seguridad">
+              <div class="bento-cabecera-tarjeta">
+                <h3>Amenazas y Detección DPI</h3>
+              </div>
+
+              <div class="amenazas-contadores">
+                <div class="contador-alerta alta">
+                  <div class="contador-alerta-cabecera">
+                    <span>Severidad Alta</span>
+                    <span class="alerta-indicador-pulso"></span>
+                  </div>
+                  <b id="kAlta">0</b>
+                  <small>Críticas inmediatas</small>
+                </div>
+
+                <div class="contador-alerta media-baja">
+                  <div class="contador-alerta-cabecera">
+                    <span>Medias y Bajas</span>
+                  </div>
+                  <b id="kMedBaja">0 / 0</b>
+                  <small>Eventos preventivos</small>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tarjeta de Flujo de Tráfico en Vivo -->
+            <div class="bento-tarjeta bento-trafico">
+              <div class="bento-cabecera-tarjeta">
+                <div class="bento-titulo-grupo">
+                  <h3>Tráfico de Red en Vivo</h3>
+                  <span class="subtitulo-flujo">Flujo bidireccional y carga útil</span>
+                </div>
+                <button id="btnLimpiar" class="secundario btn-sm">Limpiar Flujo</button>
+              </div>
+
+              <div class="flujo-contenedor" id="tbTrafico">
+                <div class="vacio">Conecta una interfaz para ver el tráfico</div>
+              </div>
+            </div>
+
+            <!-- Tarjeta de Distribución de Red (Protocolos y Top Talkers) -->
+            <div class="bento-tarjeta bento-distribucion">
+              <div class="bento-cabecera-tarjeta">
+                <h3>Distribución de Red</h3>
+              </div>
+
+              <div class="distribucion-seccion">
+                <span class="distribucion-titulo">Protocolos</span>
+                <div id="protocolos"><div class="vacio">Sin datos</div></div>
+              </div>
+
+              <div class="distribucion-seccion">
+                <span class="distribucion-titulo">Direcciones IP con más tráfico</span>
+                <div id="origenes"><div class="vacio">Sin datos</div></div>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- VISTA UNIFICADA: ALERTAS Y BITÁCORA DE INCIDENTES -->
+        <section class="vista vista-fijada" id="alertas">
+          <!-- Barra de herramientas fija con filtros y controles de acción -->
+          <div class="alertas-toolbar">
+            <div class="alertas-filtros-grupo">
+              <select id="fSevAlertas" title="Filtrar por severidad">
+                <option value="">Todas las severidades</option>
+                <option value="alta">Alta</option>
+                <option value="media">Media</option>
+                <option value="baja">Baja</option>
+              </select>
+
+              <select id="fMetodoAlertas" title="Filtrar por método de detección">
+                <option value="">Todos los métodos</option>
+                <option value="Anomalía">Anomalía</option>
+                <option value="Firma">Firma</option>
+                <option value="DPI">DPI (Inspección Profunda)</option>
+                <option value="Host IDS">Host IDS (HIDS)</option>
+              </select>
+
+              <select id="fEstadoAlertas" title="Filtrar por estado de revisión">
+                <option value="">Todos los estados</option>
+                <option value="Nueva">Nuevas (Sin revisar)</option>
+                <option value="Revisada">Revisadas</option>
+              </select>
+
+              <div class="busqueda-input-wrap">
+                <input id="fTextoAlertas" type="text" placeholder="Buscar por IP, tipo, puerto o detalle...">
+              </div>
+            </div>
+
+            <div class="alertas-acciones-fijas">
+              <button id="btnExportarAlertas" class="secundario" title="Exportar registros filtrados a formato CSV">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Exportar CSV
+              </button>
+              <button id="btnMarcarTodasAlertas" class="secundario" title="Marcar todas las alertas pendientes como revisadas">Marcar todas revisadas</button>
+              <button id="btnLimpiarAlertas" class="peligro" title="Limpiar historial de alertas de forma permanente">Limpiar Alertas</button>
+            </div>
+          </div>
+
+          <!-- Contenedor exclusivo con scroll vertical para el listado de tarjetas -->
+          <div class="alertas-lista-scroll" id="listaAlertas">
+            <div class="vacio">No hay alertas registradas. Cuando el motor detecte actividad sospechosa aparecerá aquí.</div>
+          </div>
+        </section>
+
+        <!-- VISTA: PUERTOS LOCALES (HOST IDS) -->
+        <section class="vista" id="puertos">
+          <!-- Telemetría de salud operativa del equipo local -->
+          <div class="kpis-host">
+            <div class="kpi-host-item">
+              <div class="kpi-host-cabecera">
+                <span>CPU Host</span>
+                <small id="kHostNucleos">- núcleos</small>
+              </div>
+              <b id="kHostCpu">0 %</b>
+            </div>
+            <div class="kpi-host-item">
+              <div class="kpi-host-cabecera">
+                <span>Memoria RAM</span>
+                <small id="kHostRamMb">0 / 0 MB</small>
+              </div>
+              <b id="kHostRam">0 %</b>
+            </div>
+            <div class="kpi-host-item">
+              <div class="kpi-host-cabecera">
+                <span>Disco Local</span>
+                <small id="kHostDiscoGb">0 GB libres</small>
+              </div>
+              <b id="kHostDisco">0 %</b>
+            </div>
+            <div class="kpi-host-item">
+              <div class="kpi-host-cabecera">
+                <span>Procesos</span>
+                <small>Supervisados</small>
+              </div>
+              <b id="kHostProcesos">0</b>
+            </div>
+          </div>
+
+          <div class="filtros">
+            <select id="fProtoPuerto">
+              <option value="">Todos los protocolos</option>
+              <option value="TCP">TCP</option>
+              <option value="UDP">UDP</option>
+            </select>
+            <input id="fTextoPuerto" placeholder="Buscar por puerto, proceso o servicio...">
+            <button id="btnRefrescarPuertos">↻ Actualizar Puertos</button>
+          </div>
+          <div class="panel">
+            <h3>Puertos en escucha en el equipo y rutas de proceso</h3>
+            <div class="tabla" style="max-height:600px">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Proto</th>
+                    <th>Puerto</th>
+                    <th>Rango IANA</th>
+                    <th>Proceso</th>
+                    <th>PID</th>
+                    <th>Servicio</th>
+                    <th>Ruta del ejecutable en disco</th>
+                    <th>Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="tbPuertos">
+                  <tr><td colspan="8" class="vacio">Cargando puertos locales...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA: FIREWALL Y AUDITORÍA DE MITIGACIÓN -->
+        <section class="vista" id="firewall">
+          <div class="panel">
+            <h3>
+              Reglas activas en Windows Firewall (IPS)
+              <button id="btnRefrescarReglas" class="secundario">↻ Actualizar Reglas</button>
+            </h3>
+            <div class="tabla" style="max-height:300px">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nombre de Regla</th>
+                    <th>Acción</th>
+                    <th>Dirección</th>
+                    <th>Protocolo</th>
+                    <th>Puerto Local</th>
+                    <th>IP Remota</th>
+                    <th>Mitigación</th>
+                  </tr>
+                </thead>
+                <tbody id="tbReglasFirewall">
+                  <tr><td colspan="7" class="vacio">Consultando reglas del firewall...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>
+              Registro de auditoría de bloqueos y retiros
+              <button id="btnRefrescarAuditoria" class="secundario">↻ Actualizar Auditoría</button>
+            </h3>
+            <div class="filtros">
+              <select id="fAccionAuditoria">
+                <option value="">Todas las acciones</option>
+                <option value="BLOQUEO">Bloqueos</option>
+                <option value="DESBLOQUEO">Desbloqueos</option>
+              </select>
+              <select id="fEstadoAuditoria">
+                <option value="">Todos los estados</option>
+                <option value="ACTIVO">Activos</option>
+                <option value="RETIRADO">Retirados</option>
+                <option value="FALLIDO">Fallidos</option>
+              </select>
+              <input id="fTextoAuditoria" placeholder="Buscar por objetivo, solicitante o detalle...">
+              <button id="btnExportarAuditoria" class="secundario">Exportar CSV</button>
+              <button id="btnLimpiarAuditoria" class="peligro">Limpiar Auditoría</button>
+            </div>
+            <div class="tabla" style="max-height:450px">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Acción</th>
+                    <th>Tipo</th>
+                    <th>Objetivo</th>
+                    <th>Solicitado por</th>
+                    <th>IP Origen</th>
+                    <th>Fecha Aplicación</th>
+                    <th>Fecha Retiro</th>
+                    <th>Retirado por</th>
+                    <th>Estado</th>
+                    <th>Detalle</th>
+                  </tr>
+                </thead>
+                <tbody id="tbAuditoria">
+                  <tr><td colspan="11" class="vacio">Sin registros de auditoría</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA: PARÁMETROS DEL SISTEMA -->
+        <section class="vista" id="config">
+          <div class="panel">
+            <h3>Parámetros del motor de detección</h3>
+            <div class="form" id="formConfig"></div>
+            <div style="margin-top:16px">
+              <button class="primario" id="btnGuardar">Guardar configuración</button>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
 
   <!-- Ventana modal de autenticación administrativa -->
   <div class="modal-fondo" id="modalLogin" hidden>
@@ -300,16 +423,50 @@
       <form id="formLogin" onsubmit="return false;">
         <div class="campo" style="margin-bottom:12px">
           <label for="txtUsuario">Usuario</label>
-          <input type="text" id="txtUsuario" value="admin" required autocomplete="username">
+          <input type="text" id="txtUsuario" placeholder="Nombre de usuario" required autocomplete="username">
         </div>
         <div class="campo" style="margin-bottom:14px">
           <label for="txtPassword">Contraseña</label>
-          <input type="password" id="txtPassword" placeholder="Contraseña de administrador" required autocomplete="current-password">
+          <div class="campo-password-wrap">
+            <input type="password" id="txtPassword" placeholder="Contraseña de administrador" required autocomplete="current-password">
+            <button type="button" id="btnTogglePassword" class="btn-toggle-password" title="Mostrar u ocultar contraseña">Mostrar</button>
+          </div>
         </div>
         <div id="msgLoginError" class="modal-error" hidden></div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px">
           <button type="button" id="btnCancelarLogin" class="secundario">Cancelar</button>
           <button type="submit" id="btnEnviarLogin" class="primario">Ingresar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ventana modal de simulación de amenazas (Pruebas NIDS y DPI) -->
+  <div class="modal-fondo" id="modalSimulacion" hidden>
+    <div class="modal-caja">
+      <h3>Simulación de Amenazas de Prueba</h3>
+      <p class="modal-desc">Genera tráfico anómalo controlado para evaluar en vivo las reglas de detección por anomalía, firma e inspección profunda (DPI).</p>
+      <form id="formSimulacion" onsubmit="return false;">
+        <div class="campo" style="margin-bottom:12px">
+          <label for="selTipoAtaque">Tipo de Amenaza a Simular</label>
+          <select id="selTipoAtaque">
+            <option value="escaneo">Escaneo de Puertos (Port Scan por Anomalía)</option>
+            <option value="sqli">Inyección SQL - SQLi (DPI de Carga Útil)</option>
+            <option value="xss">Cross-Site Scripting - XSS (DPI Web)</option>
+            <option value="path_traversal">Salto de Directorio - Path Traversal (DPI Web)</option>
+            <option value="rce">Inyección de Comandos - RCE (DPI Web)</option>
+            <option value="escaner">Firma de Escáner sqlmap (DPI Web)</option>
+            <option value="cred_claro">Credenciales en Claro FTP (DPI Protocolos)</option>
+            <option value="dns_tunnel">Posible Túnel DNS - Exfiltración (DPI DNS)</option>
+          </select>
+        </div>
+        <div class="campo" style="margin-bottom:14px">
+          <label for="txtIpSimulada">Dirección IP Atacante</label>
+          <input type="text" id="txtIpSimulada" value="192.168.1.185" required>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px">
+          <button type="button" id="btnCancelarSimulacion" class="secundario">Cancelar</button>
+          <button type="submit" id="btnEjecutarSimulacion" class="peligro">Lanzar Simulación</button>
         </div>
       </form>
     </div>

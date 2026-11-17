@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<!-- Tipo de archivo: Plantilla HTML - Entorno de laboratorio para pruebas seguras de inyecciones y autenticación -->
+<!-- Autor: -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laboratorio de Pruebas de Seguridad - Consola NIDS</title>
+  <style>
+    :root {
+      --fondo: #0f172a;
+      --panel: #1e293b;
+      --panel-suave: #334155;
+      --borde: #334155;
+      --borde-fuerte: #475569;
+      --texto: #f8fafc;
+      --texto-secundario: #94a3b8;
+      --guinda: #800020;
+      --alta: #dc2626;
+      --media: #d97706;
+      --esmeralda: #059669;
+      --azul: #2563eb;
+      --radio-md: 8px;
+      --radio-lg: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--fondo);
+      color: var(--texto);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      padding: 32px 20px;
+    }
+
+    .contenedor {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--borde);
+      padding-bottom: 16px;
+    }
+
+    header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    header a {
+      color: var(--texto-secundario);
+      text-decoration: none;
+      font-size: 13px;
+      border: 1px solid var(--borde);
+      padding: 6px 12px;
+      border-radius: var(--radio-md);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    header a:hover {
+      background: var(--panel-suave);
+      color: var(--texto);
+    }
+
+    .aviso-entorno {
+      background: rgba(37, 99, 235, 0.1);
+      border: 1px solid rgba(37, 99, 235, 0.3);
+      padding: 12px 16px;
+      border-radius: var(--radio-md);
+      color: #93c5fd;
+      font-size: 13px;
+    }
+
+    .rejilla {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+      .rejilla { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card h2 {
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--texto);
+    }
+
+    .card p {
+      font-size: 12.5px;
+      color: var(--texto-secundario);
+      line-height: 1.4;
+    }
+
+    .campo {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--texto-secundario);
+    }
+
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--borde);
+      border-radius: var(--radio-md);
+      color: var(--texto);
+      padding: 9px 12px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #60a5fa;
+    }
+
+    button {
+      background: var(--azul);
+      color: #ffffff;
+      border: none;
+      border-radius: var(--radio-md);
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      align-self: flex-start;
+      transition: background 0.15s ease;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    .ejemplos {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .chip-ejemplo {
+      font-size: 11px;
+      font-family: monospace;
+      background: var(--fondo);
+      border: 1px solid var(--borde);
+      color: #cbd5e1;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chip-ejemplo:hover {
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+
+    .terminal-seccion {
+      background: var(--panel);
+      border: 1px solid var(--borde);
+      border-radius: var(--radio-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .terminal-seccion h2 {
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .comando-bloque {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: var(--radio-md);
+      padding: 12px 14px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12.5px;
+      color: #38bdf8;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .resultado-caja {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: var(--radio-md);
+      padding: 10px 14px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #a7f3d0;
+      min-height: 38px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="contenedor">
+    <header>
+      <div>
+        <h1>Laboratorio de Pruebas de Seguridad</h1>
+        <p style="color: var(--texto-secundario); font-size: 12px; margin-top: 2px;">
+          Entorno local para evaluar la detección del motor NIDS y DPI en tiempo real.
+        </p>
+      </div>
+      <a href="/">Volver a la Consola NIDS</a>
+    </header>
+
+    <div class="aviso-entorno">
+      Cualquier petición enviada desde esta página o desde una terminal en Kali Linux viajará por la red hacia el puerto 5000, permitiendo comprobar que la inspección profunda (DPI) y el detector de fuerza bruta capturen las amenazas al instante.
+    </div>
+
+    <div class="rejilla">
+      <!-- Tarjeta 1: Inyección SQL y XSS por GET -->
+      <div class="card">
+        <h2>1. Sondeo de Inyección SQL y XSS (GET)</h2>
+        <p>Escribe una carga útil en el buscador para transmitirla en la URL. El sniffer analizará el parámetro de la petición HTTP.</p>
+
+        <form id="formConsulta" onsubmit="enviarConsulta(event)">
+          <div class="campo">
+            <label for="qConsulta">Parámetro de búsqueda:</label>
+            <input type="text" id="qConsulta" placeholder="Ingresa texto o payload..." value="id=1 UNION SELECT username,password FROM cuentas">
+          </div>
+
+          <div class="ejemplos">
+            <span class="chip-ejemplo" onclick="poner('qConsulta', 'id=1 UNION SELECT 1,2,3--')">UNION SELECT</span>
+            <span class="chip-ejemplo" onclick="poner('qConsulta', 'admin\' OR \'1\'=\'1')">OR 1=1</span>
+            <span class="chip-ejemplo" onclick="poner('qConsulta', '<script>alert(\'XSS\')</script>')">XSS Script</span>
+            <span class="chip-ejemplo" onclick="poner('qConsulta', '../../../../windows/win.ini')">Path Traversal</span>
+          </div>
+
+          <div style="margin-top: 10px;">
+            <button type="submit">Enviar Consulta GET</button>
+          </div>
+        </form>
+
+        <div id="resConsulta" class="resultado-caja"></div>
+      </div>
+
+      <!-- Tarjeta 2: Fuerza Bruta e Inyección por POST -->
+      <div class="card">
+        <h2>2. Autenticación y Fuerza Bruta (POST)</h2>
+        <p>Envía credenciales de prueba al endpoint de inicio de sesión. Tras 5 intentos fallidos en menos de 60 segundos, se disparará una alerta de fuerza bruta.</p>
+
+        <form id="formLogin" onsubmit="enviarLogin(event)">
+          <div class="campo">
+            <label for="usrLogin">Usuario:</label>
+            <input type="text" id="usrLogin" value="admin">
+          </div>
+          <div class="campo">
+            <label for="pwdLogin">Contraseña:</label>
+            <input type="password" id="pwdLogin" value="passwordErronea">
+          </div>
+
+          <div class="ejemplos">
+            <span class="chip-ejemplo" onclick="poner('usrLogin', 'admin\' OR \'1\'=\'1--')">SQLi en Usuario</span>
+            <span class="chip-ejemplo" onclick="poner('usrLogin', '<script>alert(1)</script>')">XSS en Usuario</span>
+            <span class="chip-ejemplo" onclick="generarFuerzaBruta()">Lanzar 5 intentos</span>
+          </div>
+
+          <div style="margin-top: 10px;">
+            <button type="submit">Enviar Intento POST</button>
+          </div>
+        </form>
+
+        <div id="resLogin" class="resultado-caja"></div>
+      </div>
+    </div>
+
+    <!-- Sección de Comandos de Terminal para Kali Linux -->
+    <div class="terminal-seccion">
+      <h2>3. Comandos para ejecutar desde Kali Linux (Terminal)</h2>
+      <p style="color: var(--texto-secundario); font-size: 13px;">
+        Sustituye <code>IP_SERVIDOR</code> por la IP de este equipo (por ejemplo, <code>192.168.1.10</code>).
+      </p>
+
+      <div>
+        <label>A. Inyección SQL básica (UNION SELECT):</label>
+        <div class="comando-bloque">curl "http://192.168.1.10:5000/demo/consulta?q=id=1%20UNION%20SELECT%20username,password%20FROM%20cuentas"</div>
+      </div>
+
+      <div>
+        <label>B. Inyección SQL booleana (OR 1=1):</label>
+        <div class="comando-bloque">curl "http://192.168.1.10:5000/demo/consulta?q=admin'%20OR%20'1'='1"</div>
+      </div>
+
+      <div>
+        <label>C. Escaneo automatizado con Sqlmap (detecta firma y payloads):</label>
+        <div class="comando-bloque">sqlmap -u "http://192.168.1.10:5000/demo/consulta?q=1" --batch</div>
+      </div>
+
+      <div>
+        <label>D. Ráfaga de Fuerza Bruta en login (bucle de contraseñas fallidas):</label>
+        <div class="comando-bloque">for clave in prueba1 prueba2 prueba3 prueba4 prueba5 prueba6; do
+  curl -s -X POST "http://192.168.1.10:5000/demo/login" \
+    -H "Content-Type: application/json" \
+    -d "{\"usuario\": \"admin\", \"password\": \"$clave\"}"
+done</div>
+      </div>
+
+      <div>
+        <label>E. Prueba de Cross-Site Scripting (XSS):</label>
+        <div class="comando-bloque">curl "http://192.168.1.10:5000/demo/consulta?q=<script>alert('Vulnerabilidad')</script>"</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function poner(id, val) {
+      document.getElementById(id).value = val;
+    }
+
+    async function enviarConsulta(e) {
+      e.preventDefault();
+      const val = document.getElementById('qConsulta').value;
+      const res = document.getElementById('resConsulta');
+      try {
+        const r = await fetch('/demo/consulta?q=' + encodeURIComponent(val));
+        const d = await r.json();
+        res.style.display = 'block';
+        res.textContent = 'Servidor: ' + d.mensaje;
+      } catch (err) {
+        res.style.display = 'block';
+        res.textContent = 'Error al enviar petición.';
+      }
+    }
+
+    async function enviarLogin(e) {
+      if (e) e.preventDefault();
+      const u = document.getElementById('usrLogin').value;
+      const p = document.getElementById('pwdLogin').value;
+      const res = document.getElementById('resLogin');
+      try {
+        const r = await fetch('/demo/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: u, password: p })
+        });
+        const d = await r.json();
+        res.style.display = 'block';
+        res.textContent = 'Respuesta: ' + (d.mensaje || 'Completado');
+      } catch (err) {
+        res.style.display = 'block';
+        res.textContent = 'Petición enviada (intento procesado).';
+      }
+    }
+
+    async function generarFuerzaBruta() {
+      const res = document.getElementById('resLogin');
+      res.style.display = 'block';
+      res.textContent = 'Enviando 5 intentos de inicio de sesión fallidos en serie...';
+      for (let i = 1; i <= 5; i++) {
+        await fetch('/demo/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: 'admin', password: 'clave_invalida_' + i })
+        });
+        await new Promise(r => setTimeout(r, 120));
+      }
+      res.textContent = '5 intentos fallidos enviados. Revisa la consola NIDS para ver la alerta de Fuerza Bruta.';
+    }
+  </script>
+</body>
+</html>

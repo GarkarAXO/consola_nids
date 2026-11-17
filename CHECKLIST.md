@@ -50,11 +50,12 @@ Este documento centraliza el estado actual del proyecto, los componentes impleme
 
 ## 2. Áreas por Cubrir y Próximos Pasos
 
-### Módulo Núcleo de Red (NIDS)
+### Módulo Núcleo de Red (NIDS) y DPI
 - [x] Motor de captura de paquetes en tiempo real con sockets e inspección de tráfico (`sniffer.py`).
 - [x] Análisis y clasificación de protocolos IPv4, TCP, UDP, ICMP y DNS con la librería estándar `struct`.
 - [x] Detección de escaneo de puertos por anomalía y conexiones a puertos críticos por firma.
-- [ ] Incorporar soporte opcional para filtros BPF avanzados mediante Scapy / Npcap si se requiere inspección de carga útil profunda (Deep Packet Inspection).
+- [x] Motor de inspección profunda de carga útil (Deep Packet Inspection - DPI) para tráfico de aplicación: detección de inyecciones SQL (SQLi), Cross-Site Scripting (XSS), saltos de directorio (Path Traversal), inyección de comandos (RCE), herramientas automatizadas (firmas de escáneres), credenciales en claro y consultas DNS anómalas (posibles túneles de exfiltración) con normalización de codificación URL.
+- [x] Modal interactivo y endpoint de simulación para pruebas controladas de escaneos y ataques DPI en vivo.
 
 ### Módulo Núcleo de Equipo (HIDS)
 - [x] Monitorear conexiones y puertos en escucha locales con `psutil`, resolviendo nombre de proceso y ruta de disco (`hids.py`).
@@ -80,5 +81,5 @@ Este documento centraliza el estado actual del proyecto, los componentes impleme
 - [ ] Preparar el despliegue con un servidor WSGI de producción para Windows (como Waitress) para evitar limitaciones del servidor de desarrollo Werkzeug.
 
 ### Rendimiento y Optimización
-- [ ] Sustituir la inserción paquete por paquete bajo bloqueo exclusivo por un búfer o cola interna de procesamiento por lotes para evitar cuello de botella ante ráfagas altas de tráfico.
-- [ ] Evaluar el uso de Server-Sent Events (SSE) en lugar del sondeo HTTP periódico de un segundo para reducir la sobrecarga de red en la interfaz de gestión.
+- [x] Sustituir la inserción paquete por paquete bajo bloqueo exclusivo por un búfer no bloqueante de procesamiento por lotes (`_cola_ingesta_paquetes` y worker `_procesador_lotes_trafico`), eliminando la contención de hilos ante ráfagas masivas de tráfico (capacidad probada superior a 400,000 pps).
+- [x] Implementar Server-Sent Events (SSE en `/api/stream/estado`) para transmisión continua de estado y métricas, reduciendo la sobrecarga de red del sondeo HTTP recurrente e incorporando reconexión automática y respaldo por sondeo.

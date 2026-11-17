@@ -206,6 +206,11 @@ class MonitorProactivoHIDS(threading.Thread):
             clave = (item["protocolo"], item["puerto"])
             puertos_actuales.add(clave)
 
+            # Omitir puertos efímeros dinámicos UDP de clientes salientes (navegadores web, streaming)
+            # para evitar falsos positivos generados por el tráfico habitual de aplicaciones de escritorio
+            if item["protocolo"] == "UDP" and item["puerto"] >= 49152 and not item.get("sensible", False):
+                continue
+
             # Si es el primer escaneo al arrancar, se crea la línea base inicial
             if self.primer_escaneo:
                 continue

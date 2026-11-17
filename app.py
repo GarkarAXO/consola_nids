@@ -15,7 +15,9 @@ import collections
 import csv
 import functools
 import io
+import json
 import os
+import queue
 import secrets
 import threading
 import time
@@ -80,6 +82,10 @@ origenes = collections.Counter()
 serie_pps = collections.deque([0] * 60, maxlen=60)
 _contador_segundo = 0
 
+# Seguimiento de intentos fallidos de inicio de sesión para detección de fuerza bruta
+intentos_fallidos_login = collections.defaultdict(lambda: collections.deque(maxlen=20))
+ultimo_aviso_login_fuerza = {}
+
 # Carga inicial de alertas históricas desde la base de datos local
 for _a in reversed(db.consultar_alertas(limite=500)):
     alertas.appendleft(_a)
@@ -88,10 +94,15 @@ for _a in reversed(db.consultar_alertas(limite=500)):
 CONFIG_PREDETERMINADA = {
     "ventana_seg": 10,
     "umbral_conexiones": 8,
+    "umbral_mismo_puerto": 15,
+    "umbral_dns": 15,
     "umbral_pps": 300,
     "enfriamiento_seg": 20,
     "lista_blanca": "192.168.1.1",
     "notificar_severidad_minima": "baja",
+    "inspeccion_dpi": 1,
+    "inspeccionar_web": 1,
+    "inspeccionar_dns": 1,
 }
 configuracion = db.cargar_configuracion(CONFIG_PREDETERMINADA)
 
@@ -146,28 +157,80 @@ def obtener_actor_actual():
     return usuario, ip_origen
 
 
+# Cola no bloqueante para absorción y consolidación de paquetes de red
+_cola_ingesta_paquetes = queue.Queue(maxsize=30000)
+
+
 def registrar_paquete(p):
     """
-    Recibe la información de un paquete analizado por el motor y actualiza
-    los contadores de tráfico, protocolos y la lista de paquetes recientes.
+    Inserta el paquete de forma no bloqueante en la cola de procesamiento por lotes,
+    evitando la saturación y contención de bloqueos durante ráfagas de tráfico intenso.
+    """
+    try:
+        _cola_ingesta_paquetes.put_nowait(p)
+    except queue.Full:
+        pass
+
+
+def _procesador_lotes_trafico():
+    """
+    Hilo consumidor que consolida paquetes acumulados en lotes periódicos,
+    reduciendo drásticamente la frecuencia de bloqueos exclusivos en memoria.
     """
     global _contador_segundo
-    with lock:
-        estado["paquetes"] += 1
-        estado["bytes"] += int(p.get("len", 0) or 0)
-        _contador_segundo += 1
-        protocolos[p.get("proto", "OTRO")] += 1
-        if p.get("src"):
-            origenes[p["src"]] += 1
-        paquetes_recientes.appendleft({
-            "hora": p.get("hora", hora()),
-            "src": p.get("src", ""),
-            "dst": p.get("dst", ""),
-            "proto": p.get("proto", ""),
-            "puerto": p.get("puerto", ""),
-            "len": p.get("len", ""),
-            "info": p.get("info", ""),
-        })
+    while True:
+        lote = []
+        try:
+            primer_paquete = _cola_ingesta_paquetes.get(timeout=0.05)
+            lote.append(primer_paquete)
+            while len(lote) < 250:
+                try:
+                    lote.append(_cola_ingesta_paquetes.get_nowait())
+                except queue.Empty:
+                    break
+        except queue.Empty:
+            continue
+
+        if not lote:
+            continue
+
+        total_nuevos_paquetes = len(lote)
+        total_nuevos_bytes = 0
+        conteo_protos = collections.Counter()
+        conteo_origenes = collections.Counter()
+        paquetes_formateados = []
+
+        hora_actual = hora()
+        for p in lote:
+            total_nuevos_bytes += int(p.get("len", 0) or 0)
+            conteo_protos[p.get("proto", "OTRO")] += 1
+            src = p.get("src")
+            if src:
+                conteo_origenes[src] += 1
+            paquetes_formateados.append({
+                "hora": p.get("hora", hora_actual),
+                "src": p.get("src", ""),
+                "dst": p.get("dst", ""),
+                "proto": p.get("proto", ""),
+                "puerto": p.get("puerto", ""),
+                "len": p.get("len", ""),
+                "info": p.get("info", ""),
+            })
+
+        with lock:
+            estado["paquetes"] += total_nuevos_paquetes
+            estado["bytes"] += total_nuevos_bytes
+            _contador_segundo += total_nuevos_paquetes
+            protocolos.update(conteo_protos)
+            origenes.update(conteo_origenes)
+            for pf in reversed(paquetes_formateados[-40:]):
+                paquetes_recientes.appendleft(pf)
+
+
+threading.Thread(target=_procesador_lotes_trafico, daemon=True).start()
+
+
+NIVEL_SEVERIDAD = {"baja": 1, "media": 2, "alta": 3}
 
 
 def registrar_alerta(a):
@@ -175,12 +238,19 @@ def registrar_alerta(a):
     Registra un evento de seguridad detectado por el motor en la bitácora
     con su nivel de severidad, método de detección y detalles de origen,
     persistiendo la evidencia en la base de datos local SQLite.
+    Descarta eventos que no alcancen el umbral de severidad mínima configurado.
     """
+    severidad = str(a.get("severidad", "baja")).strip().lower()
+    min_sev = str(configuracion.get("notificar_severidad_minima", "baja")).strip().lower()
+
+    if NIVEL_SEVERIDAD.get(severidad, 1) < NIVEL_SEVERIDAD.get(min_sev, 1):
+        return None
+
     nueva_alerta = {
         "fecha": a.get("fecha") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "hora": a.get("hora") or hora(),
         "tipo": a.get("tipo", "Sin tipo"),
-        "severidad": a.get("severidad", "baja"),
+        "severidad": severidad,
         "metodo": a.get("metodo", ""),
         "src": a.get("src", ""),
         "dst": a.get("dst", ""),
@@ -193,6 +263,7 @@ def registrar_alerta(a):
 
     with lock:
         alertas.appendleft(nueva_alerta)
+    return nueva_alerta
 
 
 def _reloj():
@@ -244,10 +315,34 @@ def api_login():
     datos = request.json or {}
     usuario = str(datos.get("usuario", "")).strip()
     password = str(datos.get("password", "")).strip()
+    ip_origen = request.remote_addr or "127.0.0.1"
 
     if usuario == ADMIN_USUARIO and password == ADMIN_PASSWORD:
         session["usuario"] = usuario
+        intentos_fallidos_login.pop(ip_origen, None)
         return jsonify(ok=True, usuario=usuario, mensaje="Sesión administrativa iniciada correctamente.")
+
+    # Registro y evaluación de intentos fallidos para detección de fuerza bruta
+    ahora = time.time()
+    cola_intentos = intentos_fallidos_login[ip_origen]
+    cola_intentos.append(ahora)
+    while cola_intentos and ahora - cola_intentos[0] > 60:
+        cola_intentos.popleft()
+
+    if len(cola_intentos) >= 5:
+        ultimo_aviso = ultimo_aviso_login_fuerza.get(ip_origen, 0)
+        if ahora - ultimo_aviso > 30:
+            ultimo_aviso_login_fuerza[ip_origen] = ahora
+            ip_dst = (capturador.interfaz_ip if capturador and capturador.interfaz_ip else "127.0.0.1")
+            registrar_alerta({
+                "tipo": "Fuerza Bruta en Autenticación (Web Login)",
+                "severidad": "alta",
+                "metodo": "Host IDS (HIDS)",
+                "src": ip_origen,
+                "dst": ip_dst,
+                "puerto": 5000,
+                "descripcion": f"La IP {ip_origen} acumuló {len(cola_intentos)} intentos fallidos de autenticación en menos de 60 segundos.",
+            })
 
     return jsonify(ok=False, mensaje="Usuario o contraseña incorrectos."), 401
 
@@ -257,6 +352,60 @@ def api_logout():
     """Cierra la sesión administrativa activa y elimina los datos de sesión."""
     session.clear()
     return jsonify(ok=True, mensaje="Sesión finalizada.")
+
+
+# Rutas de laboratorio y demostración interactiva
+
+@app.route("/demo")
+def vista_demo():
+    """Entrega la interfaz de laboratorio para pruebas seguras de penetración y NIDS."""
+    return render_template("demo.html")
+
+
+@app.route("/demo/consulta", methods=["GET", "POST"])
+def demo_consulta():
+    """Endpoint de demostración para evaluar peticiones con parámetros de búsqueda o SQLi/XSS."""
+    parametro = request.args.get("q") or (request.form.get("q") if request.form else "") or ""
+    return jsonify({
+        "ok": True,
+        "mensaje": f"Consulta recibida para procesamiento: '{parametro[:80]}'",
+        "registros_simulados": [
+            {"id": 1, "nombre": "Sensor Perimetral NIDS", "categoria": "Seguridad"},
+            {"id": 2, "nombre": "Firewall de Filtrado SPI", "categoria": "Redes"}
+        ]
+    })
+
+
+@app.route("/demo/login", methods=["POST"])
+def demo_login():
+    """Endpoint de demostración para evaluar intentos de acceso y fuerza bruta."""
+    datos = request.json or request.form or {}
+    usuario = str(datos.get("usuario", "")).strip()
+    password = str(datos.get("password", "")).strip()
+    ip_origen = request.remote_addr or "127.0.0.1"
+
+    ahora = time.time()
+    cola_intentos = intentos_fallidos_login[ip_origen]
+    cola_intentos.append(ahora)
+    while cola_intentos and ahora - cola_intentos[0] > 60:
+        cola_intentos.popleft()
+
+    if len(cola_intentos) >= 5:
+        ultimo_aviso = ultimo_aviso_login_fuerza.get(ip_origen, 0)
+        if ahora - ultimo_aviso > 30:
+            ultimo_aviso_login_fuerza[ip_origen] = ahora
+            ip_dst = (capturador.interfaz_ip if capturador and capturador.interfaz_ip else "127.0.0.1")
+            registrar_alerta({
+                "tipo": "Fuerza Bruta en Autenticación (Web Login)",
+                "severidad": "alta",
+                "metodo": "Host IDS (HIDS)",
+                "src": ip_origen,
+                "dst": ip_dst,
+                "puerto": 5000,
+                "descripcion": f"La IP {ip_origen} acumuló {len(cola_intentos)} intentos fallidos de autenticación en el endpoint de laboratorio en menos de 60 segundos.",
+            })
+
+    return jsonify(ok=False, mensaje="Credenciales no válidas en entorno de laboratorio."), 401
 
 
 # Rutas de la interfaz y servicios API
@@ -303,6 +452,15 @@ def api_interfaces():
     return jsonify(datos)
 
 
+def es_administrador():
+    """Verifica si el proceso actual cuenta con privilegios de Administrador en Windows."""
+    try:
+        import ctypes
+        return ctypes.windll.shell32.IsUserAnAdmin() != 0
+    except Exception:
+        return False
+
+
 @app.route("/api/conectar", methods=["POST"])
 @requiere_autenticacion
 def api_conectar():
@@ -319,7 +477,13 @@ def api_conectar():
         return jsonify(ok=False, mensaje=f"El motor no pudo iniciar: {e}"), 500
     with lock:
         estado.update(conectado=True, interfaz=interfaz, inicio=time.time())
-    return jsonify(ok=True, mensaje=f"Conectado a {interfaz}")
+
+    if es_administrador():
+        msg = f"Conectado a {interfaz} en modo promiscuo de red (Privilegios de Administrador activos)."
+    else:
+        msg = f"Conectado a {interfaz} en modo supervisión. Nota: Para capturar Nmap real en la red, inicia la consola como Administrador."
+
+    return jsonify(ok=True, mensaje=msg)
 
 
 @app.route("/api/desconectar", methods=["POST"])
@@ -337,46 +501,107 @@ def api_desconectar():
     return jsonify(ok=True, mensaje="Captura detenida")
 
 
+def obtener_resumen_estado_sistema(modo_stream="POLLING"):
+    """
+    Construye la estructura de datos consolidada del estado del sistema,
+    aplicando el filtro de severidad mínima configurado sobre las alertas visibles.
+    """
+    with lock:
+        min_sev = str(configuracion.get("notificar_severidad_minima", "baja")).strip().lower()
+        nivel_min = NIVEL_SEVERIDAD.get(min_sev, 1)
+
+        # Filtrar alertas que cumplan con la severidad mínima seleccionada por el usuario
+        alertas_visibles = [
+            a for a in alertas
+            if NIVEL_SEVERIDAD.get(str(a.get("severidad", "baja")).strip().lower(), 1) >= nivel_min
+        ]
+        sev = collections.Counter(a["severidad"] for a in alertas_visibles)
+
+        ip_interfaz = getattr(capturador, "interfaz_ip", "") or ""
+
+        return {
+            **estado,
+            "ip_interfaz": ip_interfaz,
+            "duracion": int(time.time() - estado["inicio"]) if estado["conectado"] and estado["inicio"] else 0,
+            "pps": list(serie_pps),
+            "protocolos": dict(protocolos.most_common(8)),
+            "origenes": [{"ip": ip, "n": n} for ip, n in origenes.most_common(6)],
+            "paquetes_recientes": list(paquetes_recientes)[:40],
+            "alertas_recientes": list(alertas_visibles)[:20],
+            "total_alertas": len(alertas_visibles),
+            "por_severidad": {
+                "alta": sev.get("alta", 0),
+                "media": sev.get("media", 0) if nivel_min <= 2 else 0,
+                "baja": sev.get("baja", 0) if nivel_min <= 1 else 0,
+            },
+            "notificar_severidad_minima": min_sev,
+            "modo_stream": modo_stream,
+        }
+
+
 @app.route("/api/estado")
 def api_estado():
     """
     Devuelve un resumen completo del estado del sistema, volumen de paquetes,
     distribución de protocolos, orígenes frecuentes y alertas recientes.
     """
-    with lock:
-        sev = collections.Counter(a["severidad"] for a in alertas)
-        return jsonify({
-            **estado,
-            "duracion": int(time.time() - estado["inicio"]) if estado["conectado"] and estado["inicio"] else 0,
-            "pps": list(serie_pps),
-            "protocolos": dict(protocolos.most_common(8)),
-            "origenes": [{"ip": ip, "n": n} for ip, n in origenes.most_common(6)],
-            "paquetes_recientes": list(paquetes_recientes)[:40],
-            "alertas_recientes": list(alertas)[:20],
-            "total_alertas": len(alertas),
-            "por_severidad": {"alta": sev["alta"], "media": sev["media"], "baja": sev["baja"]},
-        })
+    return jsonify(obtener_resumen_estado_sistema(modo_stream="POLLING"))
+
+
+@app.route("/api/stream/estado")
+def api_stream_estado():
+    """
+    Transmite métricas y estado del sistema en tiempo real mediante Server-Sent Events (SSE),
+    reduciendo drásticamente la sobrecarga y latencia del sondeo HTTP recurrente.
+    """
+    def generador():
+        while True:
+            datos_estado = obtener_resumen_estado_sistema(modo_stream="SSE")
+            payload_json = json.dumps(datos_estado, ensure_ascii=False)
+            yield f"data: {payload_json}\n\n"
+            time.sleep(1.0)
+
+    return Response(
+        generador(),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+    )
 
 
 @app.route("/api/bitacora")
+@app.route("/api/alertas")
 def api_bitacora():
     """
     Filtra y retorna los registros de alertas almacenados en la base de datos
-    de acuerdo con el nivel de severidad, método y texto de búsqueda suministrados.
+    de acuerdo con el nivel de severidad, método, estado y texto de búsqueda suministrados.
     """
     sev = request.args.get("severidad", "").strip() or None
     metodo = request.args.get("metodo", "").strip() or None
+    estado = request.args.get("estado", "").strip() or None
     q = request.args.get("q", "").strip() or None
-    filas = db.consultar_alertas(limite=1000, severidad=sev, texto=q, metodo=metodo)
+    filas = db.consultar_alertas(limite=1000, severidad=sev, texto=q, metodo=metodo, estado=estado)
+
+    min_sev = str(configuracion.get("notificar_severidad_minima", "baja")).strip().lower()
+    nivel_min = NIVEL_SEVERIDAD.get(min_sev, 1)
+    if not sev and nivel_min > 1:
+        filas = [f for f in filas if NIVEL_SEVERIDAD.get(str(f.get("severidad", "baja")).lower(), 1) >= nivel_min]
+
     return jsonify(filas)
 
 
 @app.route("/api/alertas/limpiar", methods=["POST"])
+@app.route("/api/bitacora/limpiar", methods=["POST"])
+@requiere_autenticacion
 def api_alertas_limpiar():
-    """Limpia la lista activa de alertas en memoria."""
+    """Elimina de forma permanente todo el historial de alertas en base de datos y memoria."""
+    db.limpiar_todas_alertas()
     with lock:
         alertas.clear()
-    return jsonify(ok=True, mensaje="Alertas activas despejadas en pantalla.")
+    return jsonify(ok=True, mensaje="Historial de alertas despejado correctamente.")
 
 
 @app.route("/api/alertas/marcar_todas", methods=["POST"])
@@ -389,17 +614,8 @@ def api_alertas_marcar_todas():
     return jsonify(ok=True, total=total, mensaje=f"Se marcaron {total} alertas como revisadas.")
 
 
-@app.route("/api/bitacora/limpiar", methods=["POST"])
-@requiere_autenticacion
-def api_bitacora_limpiar():
-    """Elimina de forma permanente todo el historial de alertas en base de datos y memoria."""
-    db.limpiar_todas_alertas()
-    with lock:
-        alertas.clear()
-    return jsonify(ok=True, mensaje="Historial de bitácora eliminado correctamente.")
-
-
 @app.route("/api/bitacora/<int:id_alerta>", methods=["POST"])
+@app.route("/api/alertas/<int:id_alerta>", methods=["POST"])
 @requiere_autenticacion
 def api_marcar(id_alerta):
     """Actualiza el estado de atención de una alerta dentro de la bitácora y la base de datos."""
@@ -407,13 +623,14 @@ def api_marcar(id_alerta):
     actualizado = db.actualizar_estado_alerta(id_alerta, nuevo)
     with lock:
         for a in alertas:
-            if a["id"] == id_alerta:
+            if a.get("id") == id_alerta:
                 a["estado"] = nuevo
-                return jsonify(ok=True)
+                break
     return jsonify(ok=actualizado), (200 if actualizado else 404)
 
 
 @app.route("/api/bitacora.csv")
+@app.route("/api/alertas.csv")
 def api_csv():
     """
     Exporta el contenido de la bitácora desde la base de datos en formato CSV
@@ -421,8 +638,9 @@ def api_csv():
     """
     sev = request.args.get("severidad", "").strip() or None
     metodo = request.args.get("metodo", "").strip() or None
+    estado = request.args.get("estado", "").strip() or None
     q = request.args.get("q", "").strip() or None
-    filas = db.consultar_alertas(limite=50000, severidad=sev, texto=q, metodo=metodo)
+    filas = db.consultar_alertas(limite=50000, severidad=sev, texto=q, metodo=metodo, estado=estado)
     buf = io.StringIO()
     campos = ["id", "fecha", "tipo", "severidad", "metodo", "src", "dst", "puerto", "descripcion", "estado"]
     w = csv.DictWriter(buf, fieldnames=campos, extrasaction="ignore")
@@ -430,7 +648,7 @@ def api_csv():
     for fila in filas:
         fila_saneada = {k: sanitizar_campo_csv(fila.get(k, "")) for k in campos}
         w.writerow(fila_saneada)
-    nombre = f"bitacora_nids_{datetime.now():%Y%m%d_%H%M}.csv"
+    nombre = f"alertas_nids_{datetime.now():%Y%m%d_%H%M}.csv"
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename={nombre}"})
 
@@ -504,6 +722,39 @@ def api_config():
                 configuracion["notificar_severidad_minima"] = val
             else:
                 errores.append("La severidad mínima debe ser baja, media o alta.")
+
+        # Validación de activación de inspección profunda DPI
+        if "inspeccion_dpi" in nuevos:
+            try:
+                val = int(nuevos["inspeccion_dpi"])
+                if val in (0, 1):
+                    configuracion["inspeccion_dpi"] = val
+                else:
+                    errores.append("El parámetro inspeccion_dpi debe ser 1 (activo) o 0 (inactivo).")
+            except (ValueError, TypeError):
+                errores.append("El valor de inspeccion_dpi debe ser numérico.")
+
+        # Validación de inspección web
+        if "inspeccionar_web" in nuevos:
+            try:
+                val = int(nuevos["inspeccionar_web"])
+                if val in (0, 1):
+                    configuracion["inspeccionar_web"] = val
+                else:
+                    errores.append("El parámetro inspeccionar_web debe ser 1 (activo) o 0 (inactivo).")
+            except (ValueError, TypeError):
+                errores.append("El valor de inspeccionar_web debe ser numérico.")
+
+        # Validación de inspección DNS
+        if "inspeccionar_dns" in nuevos:
+            try:
+                val = int(nuevos["inspeccionar_dns"])
+                if val in (0, 1):
+                    configuracion["inspeccionar_dns"] = val
+                else:
+                    errores.append("El parámetro inspeccionar_dns debe ser 1 (activo) o 0 (inactivo).")
+            except (ValueError, TypeError):
+                errores.append("El valor de inspeccionar_dns debe ser numérico.")
 
         # Validación estricta de lista blanca de direcciones IP
         if "lista_blanca" in nuevos:
@@ -656,18 +907,29 @@ def api_firewall_auditoria_csv():
 @requiere_autenticacion
 def api_simular_ataque():
     """
-    Ejecuta una ráfaga controlada de escaneo de puertos de prueba
-    validando previamente la dirección IP de origen simulada.
+    Ejecuta una ráfaga controlada de escaneo de puertos o inyección profunda (DPI)
+    de prueba validando previamente la dirección IP de origen simulada.
     """
-    ip = str((request.get_json(silent=True) or {}).get("ip", "192.168.1.185")).strip()
+    datos = request.get_json(silent=True) or {}
+    ip = str(datos.get("ip", "192.168.1.185")).strip()
+    tipo = str(datos.get("tipo", "escaneo")).strip().lower()
+
     valida, res_ip = firewall.validar_ip(ip)
     if not valida:
         return jsonify(ok=False, mensaje=f"Dirección IP no válida para simulación: {res_ip}"), 400
 
-    capturador.simular_ataque_escaneo(res_ip)
-    return jsonify(ok=True, mensaje=f"Ráfaga de escaneo simulada desde {res_ip}")
+    if tipo == "escaneo":
+        capturador.simular_ataque_escaneo(res_ip)
+        mensaje = f"Ráfaga de escaneo de puertos simulada desde {res_ip}"
+    else:
+        capturador.simular_ataque_dpi(tipo=tipo, ip_atacante=res_ip)
+        mensaje = f"Ataque simulado de tipo '{tipo}' (DPI) generado desde {res_ip}"
+
+    return jsonify(ok=True, mensaje=mensaje, tipo=tipo)
 
 
 if __name__ == "__main__":
-    # Inicio del servidor web local
-    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
+    # Inicio del servidor web (configurable mediante NIDS_HOST y NIDS_PORT)
+    host_servidor = os.environ.get("NIDS_HOST", "0.0.0.0")
+    puerto_servidor = int(os.environ.get("NIDS_PORT", 5000))
+    app.run(host=host_servidor, port=puerto_servidor, debug=False, threaded=True)

@@ -122,9 +122,9 @@ def actualizar_estado_alerta(id_alerta, nuevo_estado):
         return cursor.rowcount > 0
 
 
-def consultar_alertas(limite=5000, severidad=None, texto=None, metodo=None):
+def consultar_alertas(limite=5000, severidad=None, texto=None, metodo=None, estado=None):
     """
-    Consulta registros históricos de alertas aplicando filtros opcionales de severidad, método y texto.
+    Consulta registros históricos de alertas aplicando filtros opcionales de severidad, método, estado y texto.
     """
     sql = "SELECT * FROM alertas WHERE 1=1"
     params = []
@@ -136,6 +136,10 @@ def consultar_alertas(limite=5000, severidad=None, texto=None, metodo=None):
     if metodo:
         sql += " AND LOWER(metodo) LIKE ?"
         params.append(f"%{metodo.lower().strip()}%")
+
+    if estado:
+        sql += " AND estado = ?"
+        params.append(estado)
 
     if texto:
         sql += " AND (LOWER(tipo) LIKE ? OR LOWER(src) LIKE ? OR LOWER(dst) LIKE ? OR LOWER(descripcion) LIKE ?)"

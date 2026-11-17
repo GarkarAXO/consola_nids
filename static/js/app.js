@@ -19,15 +19,23 @@ let conectado = false;
 let ultimoTotalAlertas = 0;
 let sesionAutenticada = false;
 let cacheAuditoria = [];
+let cacheInterfaces = [];
+let fuenteEventosSSE = null;
+let temporizadorSondeo = null;
 
 // Descripciones de parámetros para la pestaña de configuración
 const AYUDA = {
   ventana_seg: ["Ventana de análisis (s)", "Tiempo de agrupación de tráfico para evaluación de umbrales."],
-  umbral_conexiones: ["Umbral de conexiones", "Límite de conexiones simultáneas por IP antes de alertar."],
+  umbral_conexiones: ["Umbral escaneo puertos distintos", "Límite de puertos diferentes sondeados por una IP antes de alertar."],
+  umbral_mismo_puerto: ["Umbral sondeo mismo puerto", "Intentos repetidos hacia un mismo puerto antes de alertar por inundación."],
+  umbral_dns: ["Umbral consultas DNS", "Límite de consultas DNS por origen en la ventana antes de alertar."],
   umbral_pps: ["Umbral de paquetes/s", "Volumen máximo de paquetes por segundo considerado normal."],
   enfriamiento_seg: ["Enfriamiento (s)", "Intervalo mínimo entre alertas repetidas del mismo origen."],
   lista_blanca: ["Lista blanca", "Direcciones IP excluidas de la generación de alertas."],
   notificar_severidad_minima: ["Severidad mínima a notificar", "Nivel mínimo requerido (baja, media o alta)."],
+  inspeccion_dpi: ["Inspección profunda (DPI)", "Activa el análisis de carga útil (SQLi, XSS, RCE, escáneres). (1: activo, 0: inactivo)"],
+  inspeccionar_web: ["Inspección web HTTP", "Supervisa peticiones web en busca de inyecciones y exploits. (1: activo, 0: inactivo)"],
+  inspeccionar_dns: ["Inspección DNS y túneles", "Detecta consultas anómalas y posible exfiltración en DNS. (1: activo, 0: inactivo)"],
 };
 
 // Despliegue de notificaciones temporales en pantalla
@@ -82,6 +90,16 @@ async function api(url, datos) {
 
 // Gestión de autenticación administrativa y modal de inicio de sesión
 
+function setPasswordVisibility(visible) {
+  const txtPass = $("#txtPassword");
+  const btnToggle = $("#btnTogglePassword");
+  if (!txtPass) return;
+  txtPass.type = visible ? "text" : "password";
+  if (btnToggle) {
+    btnToggle.textContent = visible ? "Ocultar" : "Mostrar";
+  }
+}
+
 function abrirModalLogin(mensajeError) {
   const modal = $("#modalLogin");
   const errBox = $("#msgLoginError");
@@ -95,16 +113,24 @@ function abrirModalLogin(mensajeError) {
       errBox.hidden = true;
     }
   }
+  setPasswordVisibility(false);
+  const txtUser = $("#txtUsuario");
   const txtPass = $("#txtPassword");
-  if (txtPass) {
-    txtPass.value = "";
-    setTimeout(() => txtPass.focus(), 50);
-  }
+  if (txtUser) txtUser.value = "";
+  if (txtPass) txtPass.value = "";
+  setTimeout(() => {
+    if (txtUser) {
+      txtUser.focus();
+    } else if (txtPass) {
+      txtPass.focus();
+    }
+  }, 50);
 }
 
 function cerrarModalLogin() {
   const modal = $("#modalLogin");
   if (modal) modal.hidden = true;
+  setPasswordVisibility(false);
 }
 
 function actualizarUIAuth(autenticado) {
@@ -180,6 +206,14 @@ if ($("#btnAuth")) {
 
 if ($("#btnCancelarLogin")) $("#btnCancelarLogin").onclick = cerrarModalLogin;
 if ($("#formLogin")) $("#formLogin").onsubmit = iniciarSesion;
+if ($("#btnTogglePassword")) {
+  $("#btnTogglePassword").onclick = () => {
+    const txtPass = $("#txtPassword");
+    if (!txtPass) return;
+    const esPassword = txtPass.type === "password";
+    setPasswordVisibility(esPassword);
+  };
+}
 
 // Alternancia entre vistas desde los botones de navegación
 document.querySelectorAll("nav button").forEach(boton => {
@@ -188,17 +222,17 @@ document.querySelectorAll("nav button").forEach(boton => {
     boton.classList.add("activa");
     $("#" + boton.dataset.vista).classList.add("activa");
 
-    if (boton.dataset.vista === "bitacora") cargarBitacora();
+    if (boton.dataset.vista === "alertas") {
+      ultimoTotalAlertas = -1;
+      $("#cntAlertas").hidden = true;
+      cargarAlertas();
+    }
     if (boton.dataset.vista === "puertos") cargarPuertosLocales();
     if (boton.dataset.vista === "firewall") {
       cargarReglasFirewall();
       cargarAuditoriaFirewall();
     }
     if (boton.dataset.vista === "config") cargarConfig();
-    if (boton.dataset.vista === "alertas") {
-      ultimoTotalAlertas = -1;
-      $("#cntAlertas").hidden = true;
-    }
   };
 });
 
@@ -206,8 +240,9 @@ document.querySelectorAll("nav button").forEach(boton => {
 async function cargarInterfaces() {
   const lista = await api("/api/interfaces");
   if (!Array.isArray(lista)) return;
+  cacheInterfaces = lista;
   $("#selInterfaz").innerHTML = lista.map(i =>
-    `<option value="${esc(i.nombre)}">${esc(i.nombre)}${i.ip ? " · " + esc(i.ip) : ""}${i.activa ? "" : " (inactiva)"}</option>`
+    `<option value="${esc(i.nombre)}" data-ip="${esc(i.ip || "")}">${esc(i.nombre)}${i.ip ? " · " + esc(i.ip) : ""}${i.activa ? "" : " (inactiva)"}</option>`
   ).join("") || "<option>No se encontraron interfaces</option>";
 }
 
@@ -237,8 +272,8 @@ function dibujar(serie) {
   const c = $("#grafica");
   if (!c) return;
   const r = window.devicePixelRatio || 1;
-  const w = c.clientWidth;
-  const h = 200;
+  const w = c.clientWidth || 600;
+  const h = c.clientHeight || 150;
 
   c.width = w * r;
   c.height = h * r;
@@ -250,16 +285,18 @@ function dibujar(serie) {
   const ancho = w - pi - 8;
   const alto = h - pb - 8;
 
-  g.font = "11px Segoe UI";
+  g.font = "11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif";
   g.fillStyle = "#64748b";
-  g.strokeStyle = "#e2e8f0";
 
   for (let i = 0; i <= 4; i++) {
     const y = 8 + (alto * i) / 4;
     g.beginPath();
+    g.setLineDash(i === 4 ? [] : [3, 3]);
+    g.strokeStyle = i === 4 ? "#cbd5e1" : "#eef2f6";
     g.moveTo(pi, y);
     g.lineTo(w - 8, y);
     g.stroke();
+    g.setLineDash([]);
     g.fillText(Math.round(max * (1 - i / 4)), 2, y + 4);
   }
 
@@ -270,8 +307,8 @@ function dibujar(serie) {
   const y = v => 8 + alto * (1 - v / max);
 
   const grad = g.createLinearGradient(0, 8, 0, 8 + alto);
-  grad.addColorStop(0, "rgba(122, 28, 61, 0.18)");
-  grad.addColorStop(1, "rgba(122, 28, 61, 0.01)");
+  grad.addColorStop(0, "rgba(122, 28, 61, 0.2)");
+  grad.addColorStop(1, "rgba(122, 28, 61, 0.00)");
 
   g.beginPath();
   serie.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
@@ -283,7 +320,9 @@ function dibujar(serie) {
   g.beginPath();
   serie.forEach((v, i) => (i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))));
   g.strokeStyle = "#7a1c3d";
-  g.lineWidth = 2;
+  g.lineWidth = 2.2;
+  g.lineJoin = "round";
+  g.lineCap = "round";
   g.stroke();
 }
 
@@ -304,21 +343,49 @@ function barras(obj, contenedor, mono) {
     : '<div class="vacio">Sin datos</div>';
 }
 
-// Estructura visual para cada registro de alerta
-function tarjetaAlerta(a) {
-  const botonBloqueo = a.src && a.src !== "127.0.0.1"
-    ? `<button class="peligro" style="padding:2px 8px; font-size:11px; margin-top:6px" onclick="accionBloquearIp('${esc(a.src)}')">Bloquear IP</button>`
+// Estructura visual para cada registro de alerta (Tarjeta de Incidente SOC)
+function tarjetaIncidente(a) {
+  const puedeBloquear = a.src && a.src !== "127.0.0.1" && a.src !== "0.0.0.0";
+  const btnAccionEstado = (a.estado === "Nueva" || !a.estado)
+    ? `<button class="secundario btn-sm" onclick="marcarAlerta(${a.id || 0})">Marcar revisada</button>`
+    : `<span class="badge-revisada">${esc(a.estado)}</span>`;
+  const btnBloqueo = puedeBloquear
+    ? `<button class="primario btn-sm" onclick="accionBloquearIp('${esc(a.src)}')">Bloquear IP</button>`
     : "";
 
-  return `<div class="alerta ${esc(a.severidad)}">
-    <div class="tira"></div>
-    <div>
-      <b>${esc(a.tipo)}</b> <span class="sev ${esc(a.severidad)}">${esc(a.severidad)}</span>
-      <p>${esc(a.descripcion)}</p>
-      <p class="mono">${esc(a.src)} &rarr; ${esc(a.dst)}${a.puerto ? ":" + esc(a.puerto) : ""} &middot; ${esc(a.metodo)}</p>
-      ${botonBloqueo}
+  const fechaFormateada = a.fecha || a.hora || "";
+  const tienePuerto = a.puerto && a.puerto !== "-" && a.puerto !== "" && a.puerto !== 0;
+
+  return `<div class="incidente-card ${esc(a.severidad || 'baja')}">
+    <div class="incidente-franja"></div>
+    <div class="incidente-contenido">
+      <div class="incidente-cabecera">
+        <div class="incidente-tags">
+          ${a.id ? `<span class="incidente-id mono">#${a.id}</span>` : ""}
+          <span class="sev ${esc(a.severidad || 'baja')}">${esc(a.severidad || 'baja')}</span>
+          <span class="badge-metodo">${esc(a.metodo || 'Anomalía')}</span>
+          <b class="incidente-tipo">${esc(a.tipo || 'Alerta')}</b>
+        </div>
+        <div class="incidente-meta-der">
+          <span class="incidente-fecha mono">${esc(fechaFormateada)}</span>
+          <span class="badge-estado ${a.estado === 'Nueva' || !a.estado ? 'estado-nueva' : 'estado-revisada'}">${esc(a.estado || 'Nueva')}</span>
+        </div>
+      </div>
+      <div class="incidente-desc">${esc(a.descripcion || '')}</div>
+      <div class="incidente-pie">
+        <div class="incidente-ruta-bloque">
+          <span class="ruta-rotulo">Flujo</span>
+          <span class="flujo-ip mono">${esc(a.src || '-')}</span>
+          <span class="flujo-flecha">&rarr;</span>
+          <span class="flujo-ip mono">${esc(a.dst || '-')}</span>
+          ${tienePuerto ? `<span class="flujo-pto mono">:${esc(a.puerto)}</span>` : ""}
+        </div>
+        <div class="incidente-acciones">
+          ${btnAccionEstado}
+          ${btnBloqueo}
+        </div>
+      </div>
     </div>
-    <div class="mono" style="color:var(--tenue)">${esc(a.hora)}</div>
   </div>`;
 }
 
@@ -333,22 +400,46 @@ async function accionBloquearIp(ip) {
   }
 }
 
-// Sondeo regular de métricas, volumen de tráfico y alertas recientes
-async function actualizar() {
-  let e;
-  try {
-    e = await api("/api/estado");
-    if (!e || e.ok === false) return;
-  } catch {
-    return;
+// Actualización reactiva de la interfaz con los datos del estado general
+function procesarEstadoSistema(e) {
+  if (!e || typeof e !== "object") return;
+
+  conectado = Boolean(e.conectado);
+
+  const grupoSel = $("#grupoSelectorRed");
+  const badgeMon = $("#badgeMonitoreo");
+  const txtMon = $("#txtMonitoreo");
+  const btnCon = $("#btnConectar");
+
+  // Si está conectado, ocultar el selector y mostrar el badge de monitoreo con la IP
+  if (conectado) {
+    if (grupoSel) grupoSel.hidden = true;
+    if (badgeMon) {
+      badgeMon.hidden = false;
+      const ipDetectada = e.ip_interfaz || (cacheInterfaces.find(i => i.nombre === e.interfaz)?.ip) || "";
+      const ipHtml = ipDetectada ? ` · <span class="badge-ip mono">${esc(ipDetectada)}</span>` : "";
+      if (txtMon) txtMon.innerHTML = `Monitoreando <b>${esc(e.interfaz)}</b>${ipHtml}`;
+    }
+    if (btnCon) {
+      btnCon.textContent = "Desconectar";
+      btnCon.className = "peligro";
+    }
+  } else {
+    // Si está desconectado, ocultar completamente el badge y mostrar el selector de red
+    if (grupoSel) grupoSel.hidden = false;
+    if (badgeMon) badgeMon.hidden = true;
+    if (btnCon) {
+      btnCon.textContent = "Conectar";
+      btnCon.className = "exito";
+    }
   }
 
-  conectado = e.conectado;
-  $("#pastilla").classList.toggle("on", conectado);
-  $("#txtEstado").textContent = conectado ? "Monitoreando " + e.interfaz : "Desconectado";
-  $("#btnConectar").textContent = conectado ? "Desconectar" : "Conectar";
-  $("#btnConectar").className = conectado ? "peligro" : "exito";
-  $("#selInterfaz").disabled = conectado;
+  const indicadorStream = $("#pastillaStream");
+  if (indicadorStream) {
+    const esSSE = e.modo_stream === "SSE" || (fuenteEventosSSE && fuenteEventosSSE.readyState === 1);
+    indicadorStream.textContent = esSSE ? "SSE Activo" : "Sondeo HTTP";
+    indicadorStream.classList.toggle("sse", esSSE);
+  }
 
   $("#kPaq").textContent = (e.paquetes || 0).toLocaleString("es-MX");
   $("#kBytes").textContent = bytes(e.bytes || 0);
@@ -362,53 +453,182 @@ async function actualizar() {
   if (e.origenes) barras(Object.fromEntries(e.origenes.map(o => [o.ip, o.n])), "#origenes", true);
 
   $("#tbTrafico").innerHTML = (e.paquetes_recientes && e.paquetes_recientes.length)
-    ? e.paquetes_recientes.map(p =>
-        `<tr>
-          <td class="mono">${esc(p.hora)}</td>
-          <td class="mono">${esc(p.src)}</td>
-          <td class="mono">${esc(p.dst)}</td>
-          <td>${esc(p.proto)}</td>
-          <td class="mono">${esc(p.puerto)}</td>
-          <td>${esc(p.len)}</td>
-          <td>${esc(p.info)}</td>
-        </tr>`
-      ).join("")
-    : `<tr><td colspan="7" class="vacio">${conectado ? "Esperando paquetes del motor…" : "Conecta una interfaz para ver el tráfico"}</td></tr>`;
-
-  // Filtrado reactivo en la lista visual de alertas activas
-  const fSevAlertas = $("#fSevAlertas") ? $("#fSevAlertas").value : "";
-  const fTextoAlertas = $("#fTextoAlertas") ? $("#fTextoAlertas").value.toLowerCase().trim() : "";
-
-  const alertasFiltradas = (e.alertas_recientes || []).filter(a => {
-    const coincideSev = !fSevAlertas || a.severidad === fSevAlertas;
-    const textoComp = `${a.tipo} ${a.src} ${a.dst} ${a.descripcion} ${a.metodo} ${a.puerto}`.toLowerCase();
-    const coincideTexto = !fTextoAlertas || textoComp.includes(fTextoAlertas);
-    return coincideSev && coincideTexto;
-  });
-
-  $("#listaAlertas").innerHTML = alertasFiltradas.length
-    ? alertasFiltradas.map(tarjetaAlerta).join("")
-    : '<div class="vacio">No hay alertas con los criterios seleccionados.</div>';
+    ? e.paquetes_recientes.map(p => {
+        const protoLimpio = String(p.proto || "OTRO").toLowerCase();
+        const tienePuerto = p.puerto && p.puerto !== "-" && p.puerto !== "";
+        return `<div class="flujo-fila">
+          <div class="flujo-meta">
+            <span class="badge-proto proto-${esc(protoLimpio)}">${esc(p.proto)}</span>
+            <span class="flujo-hora mono">${esc(p.hora)}</span>
+          </div>
+          <div class="flujo-cuerpo">
+            <div class="flujo-ruta">
+              <span class="flujo-ip mono">${esc(p.src)}</span>
+              <span class="flujo-flecha">→</span>
+              <span class="flujo-ip mono">${esc(p.dst)}</span>
+              ${tienePuerto ? `<span class="flujo-pto mono">:${esc(p.puerto)}</span>` : ""}
+            </div>
+            <div class="flujo-info" title="${esc(p.info)}">${esc(p.info)}</div>
+          </div>
+          <div class="flujo-datos">
+            <span class="flujo-len mono">${esc(p.len)}</span>
+          </div>
+        </div>`;
+      }).join("")
+    : `<div class="vacio">${conectado ? "Esperando paquetes del motor…" : "Conecta una interfaz para ver el tráfico"}</div>`;
 
   if (ultimoTotalAlertas === -1) ultimoTotalAlertas = e.total_alertas;
   const nuevas = (e.total_alertas || 0) - ultimoTotalAlertas;
-  if (nuevas > 0 && !$("#alertas").classList.contains("activa")) {
+  if ($("#alertas").classList.contains("activa")) {
+    if (nuevas > 0) {
+      cargarAlertas();
+    }
+    ultimoTotalAlertas = e.total_alertas;
+  } else if (nuevas > 0) {
     $("#cntAlertas").hidden = false;
     $("#cntAlertas").textContent = nuevas;
   }
-  if ($("#alertas").classList.contains("activa")) {
-    ultimoTotalAlertas = e.total_alertas;
+}
+
+// Sondeo HTTP como mecanismo de consulta puntual o de respaldo
+async function actualizar() {
+  try {
+    const e = await api("/api/estado");
+    if (e && e.ok !== false) {
+      procesarEstadoSistema(e);
+    }
+  } catch (err) {
+    // Falla controlada sin interrupción de la interfaz
   }
 }
 
-// Escuchas para filtrado y limpieza de alertas activas
-if ($("#fSevAlertas")) $("#fSevAlertas").onchange = actualizar;
-if ($("#fTextoAlertas")) $("#fTextoAlertas").oninput = actualizar;
+// Sincronización continua de telemetría mediante Server-Sent Events (SSE)
+function iniciarTransmisionSSE() {
+  if (typeof window.EventSource === "undefined") {
+    iniciarSondeoFallback();
+    return;
+  }
+
+  try {
+    fuenteEventosSSE = new EventSource("/api/stream/estado");
+
+    fuenteEventosSSE.onopen = () => {
+      if (temporizadorSondeo) {
+        clearInterval(temporizadorSondeo);
+        temporizadorSondeo = null;
+      }
+      const indicadorStream = $("#pastillaStream");
+      if (indicadorStream) {
+        indicadorStream.textContent = "SSE Activo";
+        indicadorStream.classList.add("sse");
+      }
+    };
+
+    fuenteEventosSSE.onmessage = evento => {
+      try {
+        const datos = JSON.parse(evento.data);
+        procesarEstadoSistema(datos);
+      } catch (err) {
+        console.error("Error al decodificar flujo SSE:", err);
+      }
+    };
+
+    fuenteEventosSSE.onerror = () => {
+      if (fuenteEventosSSE) {
+        fuenteEventosSSE.close();
+        fuenteEventosSSE = null;
+      }
+      iniciarSondeoFallback();
+      setTimeout(iniciarTransmisionSSE, 10000);
+    };
+  } catch (err) {
+    iniciarSondeoFallback();
+  }
+}
+
+function iniciarSondeoFallback() {
+  const indicadorStream = $("#pastillaStream");
+  if (indicadorStream) {
+    indicadorStream.textContent = "Sondeo HTTP";
+    indicadorStream.classList.remove("sse");
+  }
+  if (!temporizadorSondeo) {
+    temporizadorSondeo = setInterval(actualizar, 1000);
+  }
+}
+
+// Carga y renderizado unificado de incidentes y alertas
+async function cargarAlertas() {
+  const fSev = $("#fSevAlertas") ? $("#fSevAlertas").value : "";
+  const fMetodo = $("#fMetodoAlertas") ? $("#fMetodoAlertas").value : "";
+  const fEstado = $("#fEstadoAlertas") ? $("#fEstadoAlertas").value : "";
+  const fTexto = $("#fTextoAlertas") ? $("#fTextoAlertas").value.trim() : "";
+
+  const q = new URLSearchParams();
+  if (fSev) q.set("severidad", fSev);
+  if (fMetodo) q.set("metodo", fMetodo);
+  if (fEstado) q.set("estado", fEstado);
+  if (fTexto) q.set("q", fTexto);
+
+  const filas = await api("/api/alertas?" + q.toString());
+  if (!Array.isArray(filas)) return;
+
+  const contenedor = $("#listaAlertas");
+  if (!contenedor) return;
+
+  contenedor.innerHTML = filas.length
+    ? filas.map(tarjetaIncidente).join("")
+    : '<div class="vacio">No hay incidentes ni alertas registradas con los criterios seleccionados.</div>';
+}
+
+// Cambio de estado de una alerta a revisada
+async function marcarAlerta(id) {
+  if (!id) return;
+  await api("/api/alertas/" + id, { estado: "Revisada" });
+  cargarAlertas();
+  actualizar();
+}
+
+// Escuchas para filtrado y acciones de la vista unificada de alertas
+if ($("#fSevAlertas")) $("#fSevAlertas").onchange = cargarAlertas;
+if ($("#fMetodoAlertas")) $("#fMetodoAlertas").onchange = cargarAlertas;
+if ($("#fEstadoAlertas")) $("#fEstadoAlertas").onchange = cargarAlertas;
+
+let tDebounceAlertas = null;
+if ($("#fTextoAlertas")) {
+  $("#fTextoAlertas").oninput = () => {
+    clearTimeout(tDebounceAlertas);
+    tDebounceAlertas = setTimeout(cargarAlertas, 250);
+  };
+  $("#fTextoAlertas").onkeydown = e => {
+    if (e.key === "Enter") {
+      clearTimeout(tDebounceAlertas);
+      cargarAlertas();
+    }
+  };
+}
+
+if ($("#btnExportarAlertas")) {
+  $("#btnExportarAlertas").onclick = () => {
+    const fSev = $("#fSevAlertas") ? $("#fSevAlertas").value : "";
+    const fMetodo = $("#fMetodoAlertas") ? $("#fMetodoAlertas").value : "";
+    const fEstado = $("#fEstadoAlertas") ? $("#fEstadoAlertas").value : "";
+    const fTexto = $("#fTextoAlertas") ? $("#fTextoAlertas").value.trim() : "";
+    const q = new URLSearchParams();
+    if (fSev) q.set("severidad", fSev);
+    if (fMetodo) q.set("metodo", fMetodo);
+    if (fEstado) q.set("estado", fEstado);
+    if (fTexto) q.set("q", fTexto);
+    window.location.href = "/api/alertas.csv?" + q.toString();
+  };
+}
 
 if ($("#btnLimpiarAlertas")) {
   $("#btnLimpiarAlertas").onclick = async () => {
+    if (!confirm("¿Deseas vaciar permanentemente todo el historial de alertas e incidentes?")) return;
     const r = await api("/api/alertas/limpiar", {});
-    aviso(r.mensaje || "Alertas activas despejadas.");
+    aviso(r.mensaje || "Historial de alertas despejado.");
+    cargarAlertas();
     actualizar();
   };
 }
@@ -416,75 +636,8 @@ if ($("#btnLimpiarAlertas")) {
 if ($("#btnMarcarTodasAlertas")) {
   $("#btnMarcarTodasAlertas").onclick = async () => {
     const r = await api("/api/alertas/marcar_todas", {});
-    aviso(r.mensaje);
-    actualizar();
-    if ($("#bitacora").classList.contains("activa")) cargarBitacora();
-  };
-}
-
-// Consulta de bitácora con filtros por severidad, método y término de búsqueda
-async function cargarBitacora() {
-  const fMetodo = $("#fMetodo") ? $("#fMetodo").value : "";
-  const q = new URLSearchParams({
-    severidad: $("#fSev").value,
-    metodo: fMetodo,
-    q: $("#fTexto").value
-  });
-  const filas = await api("/api/bitacora?" + q);
-  if (!Array.isArray(filas)) return;
-  $("#tbBitacora").innerHTML = filas.length
-    ? filas.map(a =>
-        `<tr>
-          <td>${a.id}</td>
-          <td class="mono">${esc(a.fecha)}</td>
-          <td><span class="sev ${esc(a.severidad)}">${esc(a.severidad)}</span></td>
-          <td>${esc(a.tipo)}</td>
-          <td>${esc(a.metodo)}</td>
-          <td class="mono">${esc(a.src)}</td>
-          <td class="mono">${esc(a.dst)}</td>
-          <td class="mono">${esc(a.puerto)}</td>
-          <td>${esc(a.descripcion)}</td>
-          <td>${a.estado === "Nueva"
-            ? `<button onclick="marcar(${a.id})">Marcar revisada</button>`
-            : esc(a.estado)}</td>
-        </tr>`
-      ).join("")
-    : '<tr><td colspan="10" class="vacio">Sin registros</td></tr>';
-}
-
-// Cambio de estado de una alerta a revisada
-async function marcar(id) {
-  await api("/api/bitacora/" + id, { estado: "Revisada" });
-  cargarBitacora();
-}
-
-if ($("#btnBuscar")) $("#btnBuscar").onclick = cargarBitacora;
-if ($("#fSev")) $("#fSev").onchange = cargarBitacora;
-if ($("#fMetodo")) $("#fMetodo").onchange = cargarBitacora;
-if ($("#fTexto")) {
-  $("#fTexto").onkeydown = e => {
-    if (e.key === "Enter") cargarBitacora();
-  };
-}
-
-if ($("#btnExportarBitacora")) {
-  $("#btnExportarBitacora").onclick = () => {
-    const fMetodo = $("#fMetodo") ? $("#fMetodo").value : "";
-    const q = new URLSearchParams({
-      severidad: $("#fSev") ? $("#fSev").value : "",
-      metodo: fMetodo,
-      q: $("#fTexto") ? $("#fTexto").value : ""
-    });
-    window.location.href = "/api/bitacora.csv?" + q.toString();
-  };
-}
-
-if ($("#btnLimpiarBitacora")) {
-  $("#btnLimpiarBitacora").onclick = async () => {
-    if (!confirm("¿Deseas vaciar permanentemente todo el historial de la bitácora en la base de datos?")) return;
-    const r = await api("/api/bitacora/limpiar", {});
-    aviso(r.mensaje || "Bitácora vaciada.");
-    cargarBitacora();
+    aviso(r.mensaje || "Todas las alertas pendientes fueron marcadas como revisadas.");
+    cargarAlertas();
     actualizar();
   };
 }
@@ -541,7 +694,7 @@ function renderizarTablaPuertos() {
             ${esc(p.ruta_ejecutable)}
           </td>
           <td>
-            <button class="peligro" style="padding:4px 8px; font-size:11px" onclick="accionBloquearPuerto(${p.puerto}, '${esc(p.protocolo)}')">Bloquear</button>
+            <button class="primario btn-sm" onclick="accionBloquearPuerto(${p.puerto}, '${esc(p.protocolo)}')">Bloquear</button>
           </td>
         </tr>
       `).join("")
@@ -562,12 +715,35 @@ if ($("#btnRefrescarPuertos")) $("#btnRefrescarPuertos").onclick = cargarPuertos
 if ($("#fProtoPuerto")) $("#fProtoPuerto").onchange = renderizarTablaPuertos;
 if ($("#fTextoPuerto")) $("#fTextoPuerto").oninput = renderizarTablaPuertos;
 
-// Demostración de ataque simulado para verificación de reglas
+// Demostración de amenazas de prueba para verificación de reglas NIDS y DPI
+function abrirModalSimulacion() {
+  const modal = $("#modalSimulacion");
+  if (modal) modal.hidden = false;
+}
+
+function cerrarModalSimulacion() {
+  const modal = $("#modalSimulacion");
+  if (modal) modal.hidden = true;
+}
+
 if ($("#btnProbarDeteccion")) {
-  $("#btnProbarDeteccion").onclick = async () => {
-    aviso("Ejecutando escaneo de prueba desde 192.168.1.185...");
-    const r = await api("/api/simular_ataque", { ip: "192.168.1.185" });
-    aviso(r.mensaje);
+  $("#btnProbarDeteccion").onclick = () => {
+    abrirModalSimulacion();
+  };
+}
+
+if ($("#btnCancelarSimulacion")) {
+  $("#btnCancelarSimulacion").onclick = cerrarModalSimulacion;
+}
+
+if ($("#formSimulacion")) {
+  $("#formSimulacion").onsubmit = async () => {
+    const tipo = $("#selTipoAtaque") ? $("#selTipoAtaque").value : "escaneo";
+    const ip = ($("#txtIpSimulada") ? $("#txtIpSimulada").value.trim() : "") || "192.168.1.185";
+    cerrarModalSimulacion();
+    aviso("Ejecutando simulación de amenaza...");
+    const r = await api("/api/simular_ataque", { tipo, ip });
+    aviso(r.mensaje || "Ataque de prueba enviado.");
     actualizar();
   };
 }
@@ -602,10 +778,10 @@ async function cargarReglasFirewall() {
       const partes = r.nombre.replace("NIDS_RULE_BLOCK_PORT_", "").split("_");
       const pto = partes[0];
       const proto = partes[1] || "TCP";
-      botonRetiro = `<button class="peligro" style="padding:3px 8px; font-size:11px" onclick="accionDesbloquearPuertoDirecto(${pto}, '${esc(proto)}')">Retirar Regla</button>`;
+      botonRetiro = `<button class="primario btn-sm" onclick="accionDesbloquearPuertoDirecto(${pto}, '${esc(proto)}')">Retirar Regla</button>`;
     } else if (esReglaIp) {
       const ip = r.nombre.replace("NIDS_RULE_BLOCK_IP_", "").replace(/_/g, ".");
-      botonRetiro = `<button class="peligro" style="padding:3px 8px; font-size:11px" onclick="accionDesbloquearIpDirecto('${esc(ip)}')">Retirar Regla</button>`;
+      botonRetiro = `<button class="primario btn-sm" onclick="accionDesbloquearIpDirecto('${esc(ip)}')">Retirar Regla</button>`;
     }
 
     return `<tr>
@@ -763,4 +939,5 @@ window.onresize = () => actualizar();
 consultarEstadoAuth();
 cargarInterfaces();
 actualizar();
-setInterval(actualizar, 1000);
+cargarAlertas();
+iniciarTransmisionSSE();

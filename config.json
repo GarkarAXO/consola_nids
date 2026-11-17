@@ -1,8 +1,13 @@
 {
   "ventana_seg": 10,
-  "umbral_conexiones": 8,
+  "umbral_conexiones": 4,
+  "umbral_mismo_puerto": 15,
+  "umbral_dns": 15,
   "umbral_pps": 350,
   "enfriamiento_seg": 20,
-  "lista_blanca": "192.168.1.1, 10.0.0.1",
-  "notificar_severidad_minima": "baja"
+  "lista_blanca": "192.168.1.1, 10.0.0.1, 192.168.1.10",
+  "notificar_severidad_minima": "baja",
+  "inspeccion_dpi": 1,
+  "inspeccionar_web": 1,
+  "inspeccionar_dns": 1
 }

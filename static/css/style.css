@@ -1,199 +1,489 @@
 /*
-  Estilos CSS - Consola de gestión NIDS
+  Estilos CSS - Consola de gestión y supervisión NIDS / HIDS
   Autor:
 */
 
-/* Variables de tema claro, paleta institucional y acento esmeralda */
+/* Variables de diseño, curvas físicas y tokens de interfaz */
 :root {
-  --fondo: #f4f6f9;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --fondo: #f8fafc;
+  --sidebar-bg: #ffffff;
+  --sidebar-borde: #e2e8f0;
+  --sidebar-texto: #0f172a;
+  --sidebar-tenue: #64748b;
+  --sidebar-hover: #f1f5f9;
+  --sidebar-activa: rgba(122, 28, 61, 0.08);
   --panel: #ffffff;
-  --panel2: #edf1f6;
+  --panel-sub: #f8fafc;
+  --panel-suave: #f1f5f9;
   --panel-destacado: #f8fafc;
-  --borde: #dbe2ea;
-  --borde-suave: #eef2f6;
+  --borde: #e2e8f0;
+  --borde-suave: #f1f5f9;
   --borde-fuerte: #cbd5e1;
-  --texto: #1e293b;
+  --texto: #0f172a;
+  --texto-secundario: #334155;
   --tenue: #64748b;
   --guinda: #7a1c3d;
-  --guinda2: #9b2c5a;
+  --guinda-oscuro: #541128;
+  --guinda-hover: #96244c;
   --guinda-suave: rgba(122, 28, 61, 0.08);
+  --guinda-borde: rgba(122, 28, 61, 0.22);
   --esmeralda: #019f6c;
   --esmeralda-oscuro: #017a53;
-  --esmeralda-suave: rgba(1, 159, 108, 0.12);
+  --esmeralda-suave: rgba(1, 159, 108, 0.1);
+  --esmeralda-borde: rgba(1, 159, 108, 0.3);
   --alta: #dc2626;
-  --alta-suave: #fee2e2;
+  --alta-suave: #fef2f2;
   --alta-texto: #b91c1c;
+  --alta-borde: #fecaca;
   --media: #d97706;
-  --media-suave: #fef3c7;
+  --media-suave: #fffbeb;
   --media-texto: #b45309;
-  --baja: #019f6c;
-  --baja-suave: rgba(1, 159, 108, 0.12);
-  --baja-texto: #017a53;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --media-borde: #fde68a;
+  --baja: #059669;
+  --baja-suave: #ecfdf5;
+  --baja-texto: #047857;
+  --baja-borde: #a7f3d0;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --radio-sm: 6px;
+  --radio-md: 10px;
+  --radio-lg: 14px;
+  --radio-pill: 9999px;
+  --sombra-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
+  --sombra-elevada: 0 10px 25px -4px rgba(15, 23, 42, 0.08), 0 4px 8px -2px rgba(15, 23, 42, 0.03);
 }
 
-/* Reglas generales */
+/* Reglas base */
 * {
   box-sizing: border-box;
 }
 
-body {
+html, body {
+  height: 100vh;
   margin: 0;
-  background: var(--fondo);
+  overflow: hidden;
+  background-color: var(--fondo);
   color: var(--texto);
-  font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Helvetica, Arial, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Encabezado y marca institucional */
-header {
+/* Estructura general de la consola tipo Shell */
+.app-shell {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 14px 24px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--borde);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  height: 100vh;
+  overflow: hidden;
+  background: var(--fondo);
 }
 
-.marca {
+/* Barra lateral de mando fija (Command Rail Sidebar) */
+.app-sidebar {
+  width: 250px;
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-texto);
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--sidebar-borde);
+  height: 100vh;
+  overflow: hidden;
+  z-index: 50;
+}
+
+.sidebar-marca {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-right: auto;
+  padding: 20px 18px 18px;
+  border-bottom: 1px solid var(--sidebar-borde);
 }
 
-/* Logo de la consola (editable por CSS mediante background-image o con etiqueta img) */
+/* Logotipo libre sin recuadros ni cajas restrictivas */
 .logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
-  background-color: var(--guinda);
-  /* Para definir una imagen de logo desde CSS, descomenta la siguiente propiedad y ajusta la ruta o URL: */
-  /* background-image: url('../img/logo.png'); */
+  width: 42px;
+  height: 42px;
+  background-color: transparent;
+  background-image: url('../img/logo.png');
   background-size: contain;
   background-position: center;
   background-repeat: no-repeat;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 13px;
-  color: #ffffff;
-  letter-spacing: 0.05em;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  flex-shrink: 0;
   user-select: none;
-  border: 1px solid var(--borde);
-  object-fit: contain;
 }
 
-.marca b {
+.sidebar-marca-texto b {
   font-size: 15px;
+  font-weight: 700;
   color: var(--texto);
+  letter-spacing: -0.02em;
   display: block;
 }
 
-.marca small {
+.sidebar-marca-texto small {
   color: var(--tenue);
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: block;
+  margin-top: 1px;
 }
 
-/* Indicador del estado de conexión */
-.pastilla {
+/* Navegación lateral por botones con iconos SVG */
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 12px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.sidebar-nav button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radio-md);
+  color: var(--texto-secundario);
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition: transform 0.16s var(--ease-out), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-nav button:hover {
+  background: var(--panel-suave);
+  color: var(--texto);
+}
+
+.sidebar-nav button:active {
+  transform: scale(0.97);
+}
+
+.sidebar-nav button.activa {
+  background: var(--guinda-suave);
+  color: var(--guinda);
+  border-color: var(--guinda-borde);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(122, 28, 61, 0.08);
+}
+
+.sidebar-nav button .icono-nav {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: var(--tenue);
+  opacity: 0.85;
+  transition: stroke 0.15s ease, opacity 0.15s ease;
+}
+
+.sidebar-nav button:hover .icono-nav {
+  stroke: var(--texto);
+  opacity: 1;
+}
+
+.sidebar-nav button.activa .icono-nav {
+  opacity: 1;
+  stroke: var(--guinda);
+}
+
+.sidebar-nav button .nav-etiqueta,
+.sidebar-nav button > span:not(.contador) {
+  flex: 1;
+}
+
+/* Distintivo de alertas adaptable por cantidad de dígitos */
+.sidebar-nav .contador {
+  background: var(--alta);
+  color: #ffffff;
+  border-radius: var(--radio-pill);
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border-radius: 99px;
-  background: var(--panel2);
-  border: 1px solid var(--borde);
-  font-size: 13px;
-  font-weight: 500;
+  justify-content: center;
+  flex-shrink: 0;
+  flex-grow: 0;
+  box-sizing: border-box;
+  margin-left: auto;
+  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.25);
+}
+
+.sidebar-nav .contador[hidden] {
+  display: none !important;
+}
+
+/* Pie de barra lateral con telemetría del sistema */
+.sidebar-pie {
+  padding: 16px;
+  border-top: 1px solid var(--borde);
+}
+
+.telemetria-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
   color: var(--tenue);
-  transition: all 0.25s ease;
+  font-weight: 550;
 }
 
-.punto {
-  width: 9px;
-  height: 9px;
+.punto-radar-mini {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--tenue);
-  transition: background 0.3s;
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
 }
 
-.on.pastilla {
+/* Espacio de trabajo principal y encabezado superior (Command Dock) */
+.app-cuerpo {
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-topbar {
+  flex-shrink: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 28px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--borde);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.topbar-izq {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topbar-der {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Control dinámico de selección de interfaz de red */
+.control-interfaz-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selector-red-grupo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selector-red-grupo[hidden] {
+  display: none !important;
+}
+
+/* Badge dinámico de monitoreo activo con pulsación radar */
+.badge-monitoreo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px;
+  border-radius: var(--radio-pill);
   background: var(--esmeralda-suave);
-  border-color: rgba(1, 159, 108, 0.35);
+  border: 1px solid var(--esmeralda-borde);
+  color: var(--esmeralda-oscuro);
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: 0 1px 2px rgba(1, 159, 108, 0.08);
+  transition: all 0.2s var(--ease-out);
+}
+
+.badge-monitoreo[hidden] {
+  display: none !important;
+}
+
+.punto-radar {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+.punto-radar::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.45);
+  animation: pulsoRadar 2.2s infinite var(--ease-out);
+}
+
+@keyframes pulsoRadar {
+  0% { transform: scale(0.9); opacity: 0.9; }
+  70% { transform: scale(2.4); opacity: 0; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+.badge-ip {
+  background: rgba(1, 159, 108, 0.12);
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--esmeralda-oscuro);
+  letter-spacing: -0.01em;
+}
+
+/* Indicador de modo de telemetría (SSE vs Sondeo) */
+.pastilla-stream {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radio-pill);
+  background: var(--panel-suave);
+  border: 1px solid var(--borde);
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--tenue);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: all 0.2s ease;
+}
+
+.pastilla-stream.sse {
+  background: var(--esmeralda-suave);
+  border-color: var(--esmeralda-borde);
   color: var(--esmeralda-oscuro);
 }
 
-.on .punto {
-  background: var(--esmeralda);
-  box-shadow: 0 0 0 4px rgba(1, 159, 108, 0.25);
+.pastilla-stream.sse::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
 }
 
-/* Controles interactivos y botones */
+/* Controles de entrada y botones con física táctil */
 select, input {
   background: #ffffff;
   color: var(--texto);
   border: 1px solid var(--borde);
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-radius: var(--radio-md);
+  padding: 7px 12px;
   font: inherit;
+  font-size: 13px;
   outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 select:focus, input:focus {
   border-color: var(--guinda);
-  box-shadow: 0 0 0 3px rgba(122, 28, 61, 0.12);
+  box-shadow: 0 0 0 3px var(--guinda-suave);
 }
 
 button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: #ffffff;
   color: var(--texto);
   border: 1px solid var(--borde);
-  border-radius: 8px;
-  padding: 8px 14px;
+  border-radius: var(--radio-md);
+  padding: 7px 14px;
   font: inherit;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
   cursor: pointer;
-  transition: all 0.2s ease;
+  user-select: none;
+  transition: transform 0.16s var(--ease-out), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 button:hover {
   border-color: var(--borde-fuerte);
-  background: var(--panel2);
+  background: var(--panel-sub);
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+button.btn-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+button.btn-icono {
+  width: 35px;
+  height: 35px;
+  padding: 0;
+  border-radius: var(--radio-md);
+  font-size: 14px;
 }
 
 button.primario {
   background: var(--guinda);
   color: #ffffff;
   border-color: var(--guinda);
+  box-shadow: 0 1px 2px rgba(122, 28, 61, 0.2);
 }
 
 button.primario:hover {
-  background: var(--guinda2);
-  border-color: var(--guinda2);
-  box-shadow: 0 2px 6px rgba(122, 28, 61, 0.2);
+  background: var(--guinda-hover);
+  border-color: var(--guinda-hover);
+  box-shadow: 0 3px 8px rgba(122, 28, 61, 0.25);
 }
 
 button.exito {
   background: var(--esmeralda);
   color: #ffffff;
   border-color: var(--esmeralda);
+  box-shadow: 0 1px 2px rgba(1, 159, 108, 0.2);
 }
 
 button.exito:hover {
   background: var(--esmeralda-oscuro);
   border-color: var(--esmeralda-oscuro);
-  box-shadow: 0 2px 6px rgba(1, 159, 108, 0.25);
+  box-shadow: 0 3px 8px rgba(1, 159, 108, 0.25);
 }
 
 button.peligro {
   background: var(--alta-suave);
   color: var(--alta-texto);
-  border-color: #fecaca;
+  border-color: var(--alta-borde);
 }
 
 button.peligro:hover {
@@ -202,61 +492,27 @@ button.peligro:hover {
 }
 
 button.secundario {
-  background: transparent;
+  background: #ffffff;
   border-color: var(--borde);
-  color: var(--tenue);
+  color: var(--texto-secundario);
 }
 
 button.secundario:hover {
   color: var(--texto);
-  background: var(--panel2);
+  background: var(--panel-sub);
+  border-color: var(--borde-fuerte);
 }
 
-/* Barra de navegación */
-nav {
+/* Área de contenido y transición suave de vistas */
+.app-contenido {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 28px 24px;
+  max-width: 1440px;
+  width: 100%;
+  overflow-y: auto;
   display: flex;
-  gap: 6px;
-  padding: 0 24px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--borde);
-}
-
-nav button {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: none;
-  padding: 13px 16px;
-  color: var(--tenue);
-  font-weight: 500;
-}
-
-nav button:hover {
-  color: var(--texto);
-  background: none;
-}
-
-nav button.activa {
-  color: var(--guinda);
-  border-bottom-color: var(--guinda);
-  font-weight: 600;
-}
-
-nav .contador {
-  background: var(--alta);
-  color: #ffffff;
-  border-radius: 99px;
-  padding: 1px 7px;
-  font-size: 11px;
-  margin-left: 6px;
-  font-weight: 600;
-}
-
-/* Estructura de vistas */
-main {
-  padding: 22px 24px;
-  max-width: 1400px;
-  margin: 0 auto;
+  flex-direction: column;
 }
 
 .vista {
@@ -265,89 +521,397 @@ main {
 
 .vista.activa {
   display: block;
+  animation: vistaEntrada 0.2s var(--ease-out);
 }
 
-/* Bloques de métricas numéricas */
-.kpis {
+@keyframes vistaEntrada {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Bento Grid del Monitor de Tráfico */
+.bento-rejilla {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
+  grid-template-columns: 1.75fr 1.25fr;
+  gap: 18px;
+  margin-bottom: 24px;
 }
 
-.kpi {
+.bento-tarjeta {
   background: var(--panel);
   border: 1px solid var(--borde);
-  border-radius: 12px;
-  padding: 14px 18px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  border-radius: var(--radio-lg);
+  padding: 22px 24px;
+  box-shadow: var(--sombra-card);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.kpi:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05);
+.bento-cabecera-tarjeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 
-.kpi span {
-  color: var(--tenue);
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-}
-
-.kpi b {
-  display: block;
-  font-size: 26px;
-  margin-top: 6px;
-  color: var(--texto);
-  font-variant-numeric: tabular-nums;
+.bento-cabecera-tarjeta h3 {
+  margin: 0;
+  font-size: 13.5px;
   font-weight: 700;
+  color: var(--texto);
+  letter-spacing: -0.01em;
 }
 
-/* Distribución en rejilla de paneles */
-.rejilla {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
+/* Tarjeta Hero: Rendimiento PPS y telemetría clave */
+.bento-hero {
+  grid-column: 1;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
+}
+
+.bento-hero-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 16px;
   margin-bottom: 16px;
 }
 
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--borde);
-  border-radius: 12px;
-  padding: 18px 20px;
-  min-width: 0;
-  margin-bottom: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+.hero-pps-bloque {
+  display: flex;
+  flex-direction: column;
 }
 
-.panel h3 {
-  margin: 0 0 14px;
-  font-size: 13px;
-  color: var(--texto);
-  font-weight: 600;
+.etiqueta-sub {
+  font-size: 11px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: .04em;
+  letter-spacing: 0.05em;
+  color: var(--tenue);
+  margin-bottom: 4px;
+}
+
+.hero-pps-valor {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
 }
 
-/* Elementos gráficos y canvas */
-canvas {
-  width: 100%;
-  display: block;
-  border-radius: 6px;
+.hero-pps-valor b {
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
 }
 
+.hero-pps-unidad {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tenue);
+}
+
+.hero-kpis-fila {
+  display: flex;
+  gap: 12px;
+}
+
+.kpi-mini {
+  background: var(--panel-sub);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  padding: 8px 14px;
+  min-width: 90px;
+}
+
+.kpi-mini span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--tenue);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-mini b {
+  display: block;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.bento-grafica-wrap {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.grafica-rotulo {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tenue);
+  margin-bottom: 8px;
+  letter-spacing: 0.02em;
+}
+
+canvas#grafica {
+  width: 100%;
+  display: block;
+  border-radius: var(--radio-sm);
+}
+
+/* Tarjeta de Radar de Seguridad y Amenazas */
+.bento-seguridad {
+  grid-column: 2;
+}
+
+.amenazas-contadores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.contador-alerta {
+  padding: 16px;
+  border-radius: var(--radio-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.contador-alerta.alta {
+  background: var(--alta-suave);
+  border: 1px solid var(--alta-borde);
+}
+
+.contador-alerta.media-baja {
+  background: var(--panel-sub);
+  border: 1px solid var(--borde);
+}
+
+.contador-alerta-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.contador-alerta.alta span {
+  color: var(--alta-texto);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.alerta-indicador-pulso {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--alta);
+  box-shadow: 0 0 6px rgba(220, 38, 38, 0.5);
+}
+
+.contador-alerta.alta b {
+  color: var(--alta);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.contador-alerta.alta small {
+  color: var(--alta-texto);
+  font-size: 11.5px;
+  margin-top: 4px;
+}
+
+.contador-alerta.media-baja span {
+  color: var(--tenue);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.contador-alerta.media-baja b {
+  color: var(--texto);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.contador-alerta.media-baja small {
+  color: var(--tenue);
+  font-size: 11.5px;
+  margin-top: 4px;
+}
+
+/* Tarjeta de Tráfico en Vivo - Flujo Visual de Paquetes */
+.bento-trafico {
+  grid-column: 1;
+}
+
+.bento-titulo-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.subtitulo-flujo {
+  font-size: 11.5px;
+  color: var(--tenue);
+  font-weight: 500;
+}
+
+.flujo-contenedor {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  max-height: 400px;
+  padding-right: 4px;
+}
+
+.flujo-fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  background: var(--panel-sub);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  flex-shrink: 0;
+  transition: transform 0.14s var(--ease-out), border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.flujo-fila:hover {
+  background: #ffffff;
+  border-color: var(--borde-fuerte);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  transform: translateY(-1px);
+}
+
+.flujo-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 65px;
+  flex-shrink: 0;
+}
+
+.flujo-hora {
+  font-size: 10.5px;
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.flujo-cuerpo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flujo-ruta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flujo-ip {
+  font-weight: 650;
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.flujo-flecha {
+  color: var(--tenue);
+  font-size: 12px;
+  font-weight: 400;
+  user-select: none;
+}
+
+.flujo-pto {
+  color: var(--texto-secundario);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.flujo-info {
+  font-size: 11.5px;
+  color: var(--tenue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.flujo-fila:hover .flujo-info {
+  color: var(--texto-secundario);
+}
+
+.flujo-datos {
+  min-width: 55px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.flujo-len {
+  display: inline-block;
+  padding: 2px 7px;
+  background: rgba(15, 23, 42, 0.05);
+  border-radius: var(--radio-sm);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--texto-secundario);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tarjeta de Distribución de Red */
+.bento-distribucion {
+  grid-column: 2;
+}
+
+.distribucion-seccion {
+  margin-bottom: 18px;
+}
+
+.distribucion-seccion:last-child {
+  margin-bottom: 0;
+}
+
+.distribucion-titulo {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--tenue);
+  margin-bottom: 10px;
+}
+
+/* Barras de distribución */
 .barra {
   display: grid;
-  grid-template-columns: minmax(75px, max-content) 1fr 50px;
-  gap: 10px;
+  grid-template-columns: minmax(80px, max-content) 1fr 50px;
+  gap: 12px;
   align-items: center;
   margin: 9px 0;
   font-size: 13px;
@@ -356,16 +920,16 @@ canvas {
 .barra div {
   height: 8px;
   border-radius: 4px;
-  background: var(--panel2);
+  background: var(--panel-suave);
   overflow: hidden;
 }
 
-/* Barras con distinción cromática (Protocolos en guinda, Orígenes en esmeralda) */
 #protocolos .barra i {
   display: block;
   height: 100%;
-  background: var(--guinda2);
+  background: var(--guinda);
   border-radius: 4px;
+  transition: width 0.3s var(--ease-out);
 }
 
 #origenes .barra i {
@@ -373,6 +937,7 @@ canvas {
   height: 100%;
   background: var(--esmeralda);
   border-radius: 4px;
+  transition: width 0.3s var(--ease-out);
 }
 
 .barra em {
@@ -381,14 +946,15 @@ canvas {
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  font-size: 12px;
 }
 
-/* Estructura de tablas */
+/* Tablas y celdas de datos */
 .tabla {
   overflow: auto;
-  max-height: 420px;
-  border: 1px solid var(--borde-suave);
-  border-radius: 8px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  background: #ffffff;
 }
 
 table {
@@ -403,14 +969,17 @@ th {
   background: var(--panel-destacado);
   text-align: left;
   color: var(--tenue);
-  font-weight: 600;
-  padding: 10px 12px;
+  font-weight: 650;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--borde);
-  z-index: 1;
+  z-index: 2;
 }
 
 td {
-  padding: 9px 12px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--borde-suave);
   color: var(--texto);
   white-space: nowrap;
@@ -422,68 +991,390 @@ tr:hover td {
 
 td.mono, .mono {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Distintivos de severidad */
+/* Distintivos para protocolos de red */
+.badge-proto {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  font-family: var(--mono);
+}
+
+.proto-tcp { background: #dbeafe; color: #1e40af; }
+.proto-udp { background: #f3e8ff; color: #6b21a8; }
+.proto-dns { background: #fef3c7; color: #92400e; }
+.proto-icmp { background: #e2e8f0; color: #334155; }
+.proto-mdns { background: #fae8ff; color: #86198f; }
+.proto-http, .proto-https { background: #d1fae5; color: #065f46; }
+.proto-otro { background: #f1f5f9; color: #475569; }
+
+/* Distintivos de severidad de amenazas */
 .sev {
   display: inline-block;
-  padding: 3px 10px;
-  border-radius: 99px;
-  font-size: 12px;
-  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: var(--radio-pill);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .sev.alta {
   background: var(--alta-suave);
   color: var(--alta-texto);
+  border: 1px solid var(--alta-borde);
 }
 
 .sev.media {
   background: var(--media-suave);
   color: var(--media-texto);
+  border: 1px solid var(--media-borde);
 }
 
 .sev.baja {
   background: var(--baja-suave);
   color: var(--baja-texto);
+  border: 1px solid var(--baja-borde);
 }
 
 .vacio {
   color: var(--tenue);
   text-align: center;
-  padding: 36px 10px;
+  padding: 36px 14px;
+  font-size: 13px;
 }
 
-/* Tarjetas visuales de alerta */
-.alerta {
-  display: grid;
-  grid-template-columns: 5px 1fr auto;
-  gap: 14px;
+/* Paneles generales de vistas */
+.panel {
   background: var(--panel);
   border: 1px solid var(--borde);
-  border-radius: 10px;
-  padding: 14px 16px 14px 0;
-  margin-bottom: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  border-radius: var(--radio-lg);
+  padding: 18px 20px;
+  min-width: 0;
+  margin-bottom: 16px;
+  box-shadow: var(--sombra-card);
 }
 
-.alerta .tira {
-  border-radius: 0 4px 4px 0;
-}
-
-.alerta.alta .tira { background: var(--alta); }
-.alerta.media .tira { background: var(--media); }
-.alerta.baja .tira { background: var(--esmeralda); }
-
-.alerta b {
-  font-size: 15px;
+.panel h3 {
+  margin: 0 0 14px;
+  font-size: 13.5px;
   color: var(--texto);
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
-.alerta p {
-  margin: 5px 0 0;
+/* Telemetría del equipo anfitrión (Host IDS) */
+.kpis-host {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.kpi-host-item {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  padding: 16px 18px;
+  box-shadow: var(--sombra-card);
+}
+
+.kpi-host-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.kpi-host-cabecera span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
   color: var(--tenue);
+  letter-spacing: 0.04em;
+}
+
+.kpi-host-cabecera small {
+  color: var(--tenue);
+  font-size: 11.5px;
+}
+
+.kpi-host-item b {
+  display: block;
+  font-size: 24px;
+  font-weight: 750;
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Distintivo de método de detección */
+.badge-metodo {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radio-sm);
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--panel-suave);
+  color: var(--texto-secundario);
+  border: 1px solid var(--borde);
+  letter-spacing: 0.02em;
+}
+
+.badge-revisada {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radio-pill);
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--panel-suave);
+  color: var(--tenue);
+  border: 1px solid var(--borde);
+}
+
+/* Vista unificada: Ocupa exactamente la altura visible para eliminar doble scroll */
+.vista-fijada {
+  display: none;
+}
+
+.vista-fijada.activa {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Barra superior fija con filtros y controles de acción */
+.alertas-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 0 14px 0;
+  background: var(--fondo);
+  border-bottom: 1px solid var(--borde);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.alertas-filtros-grupo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 320px;
+  flex-wrap: wrap;
+}
+
+.alertas-filtros-grupo select {
+  min-width: 140px;
+}
+
+.busqueda-input-wrap {
+  flex: 1;
+  min-width: 220px;
+}
+
+.busqueda-input-wrap input {
+  width: 100%;
+}
+
+.alertas-acciones-fijas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Contenedor exclusivo con scroll vertical para el listado de tarjetas */
+.alertas-lista-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 6px;
+  padding-bottom: 24px;
+}
+
+.alertas-lista-scroll::-webkit-scrollbar,
+.flujo-contenedor::-webkit-scrollbar {
+  width: 6px;
+}
+
+.alertas-lista-scroll::-webkit-scrollbar-track,
+.flujo-contenedor::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.alertas-lista-scroll::-webkit-scrollbar-thumb,
+.flujo-contenedor::-webkit-scrollbar-thumb {
+  background: var(--borde-fuerte);
+  border-radius: var(--radio-pill);
+}
+
+.alertas-lista-scroll::-webkit-scrollbar-thumb:hover,
+.flujo-contenedor::-webkit-scrollbar-thumb:hover {
+  background: var(--tenue);
+}
+
+/* Tarjeta moderna de Incidente de Seguridad (SOC Incident Card) */
+.incidente-card {
+  display: flex;
+  flex-shrink: 0;
+  min-height: fit-content;
+  background: #ffffff;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-lg);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s var(--ease-out), border-color 0.16s ease;
+}
+
+.incidente-card:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+  border-color: var(--borde-fuerte);
+}
+
+.incidente-franja {
+  width: 5px;
+  flex-shrink: 0;
+}
+
+.incidente-card.alta .incidente-franja { background: var(--alta); }
+.incidente-card.media .incidente-franja { background: var(--media); }
+.incidente-card.baja .incidente-franja { background: var(--esmeralda); }
+
+.incidente-contenido {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.incidente-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.incidente-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.incidente-id {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tenue);
+  background: var(--panel-suave);
+  padding: 2px 7px;
+  border-radius: var(--radio-sm);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--borde-suave);
+}
+
+.incidente-tipo {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--texto);
+  letter-spacing: -0.01em;
+}
+
+.incidente-meta-der {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.incidente-fecha {
+  font-size: 11.5px;
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-estado {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radio-pill);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.badge-estado.estado-nueva {
+  background: #fef2f2;
+  color: var(--alta);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+}
+
+.badge-estado.estado-revisada {
+  background: #f1f5f9;
+  color: var(--texto-secundario);
+  border: 1px solid var(--borde);
+}
+
+.incidente-desc {
+  font-size: 13px;
+  color: var(--texto-secundario);
+  line-height: 1.5;
+}
+
+.incidente-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--borde-suave);
+  flex-wrap: wrap;
+}
+
+.incidente-ruta-bloque {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel-suave);
+  padding: 5px 12px;
+  border-radius: var(--radio-md);
+  border: 1px solid var(--borde-suave);
+}
+
+.ruta-rotulo {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tenue);
+}
+
+.incidente-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Filtros y formularios */
@@ -501,15 +1392,15 @@ td.mono, .mono {
 
 .form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
 }
 
 .campo label {
   display: block;
   color: var(--texto);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 650;
   margin-bottom: 6px;
 }
 
@@ -517,27 +1408,73 @@ td.mono, .mono {
   width: 100%;
 }
 
+/* Contenedor relativo para campo de contraseña con botón alternador */
+.campo-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.campo-password-wrap input {
+  width: 100%;
+  padding-right: 72px;
+}
+
+.btn-toggle-password {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--tenue);
+  cursor: pointer;
+  border-radius: var(--radio-sm);
+  transition: color 0.15s ease, background-color 0.15s ease;
+  user-select: none;
+  line-height: 1.2;
+}
+
+.btn-toggle-password:hover {
+  color: var(--guinda);
+  background: var(--guinda-suave);
+}
+
+.btn-toggle-password:active {
+  transform: translateY(-50%) !important;
+}
+
+.btn-toggle-password:focus-visible {
+  outline: 2px solid var(--guinda);
+  outline-offset: 1px;
+}
+
 .campo small {
   color: var(--tenue);
   display: block;
   margin-top: 5px;
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
-
-/* Área de autenticación en cabecera */
+/* Área de autenticación */
 .area-auth {
   display: flex;
   align-items: center;
-  margin-left: 6px;
 }
 
-/* Ventana modal de autenticación */
+/* Ventanas modales centradas con animación de entrada física */
 .modal-fondo {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -546,24 +1483,24 @@ td.mono, .mono {
 }
 
 .modal-fondo[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .modal-caja {
   background: #ffffff;
-  border-radius: 12px;
+  border-radius: var(--radio-lg);
   border: 1px solid var(--borde);
   width: 100%;
-  max-width: 400px;
+  max-width: 440px;
   padding: 24px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
-  animation: modalEntrada 0.2s ease-out;
+  box-shadow: var(--sombra-elevada);
+  animation: modalEntrada 0.2s var(--ease-out);
 }
 
 @keyframes modalEntrada {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(-8px);
+    transform: scale(0.96) translateY(-4px);
   }
   to {
     opacity: 1;
@@ -574,32 +1511,33 @@ td.mono, .mono {
 .modal-caja h3 {
   margin: 0 0 6px;
   font-size: 17px;
-  color: var(--guinda);
+  color: var(--texto);
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .modal-desc {
   margin: 0 0 16px;
   color: var(--tenue);
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 .modal-error {
   background: var(--alta-suave);
   color: var(--alta-texto);
-  border: 1px solid #fecaca;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  margin-top: 10px;
+  border: 1px solid var(--alta-borde);
+  padding: 9px 12px;
+  border-radius: var(--radio-sm);
+  font-size: 12px;
+  margin-top: 12px;
 }
 
 .modal-error[hidden] {
   display: none;
 }
 
-/* Distintivos específicos de la bitácora de auditoría */
+/* Distintivos de auditoría del firewall */
 .badge-accion {
   display: inline-block;
   padding: 2px 8px;
@@ -612,28 +1550,31 @@ td.mono, .mono {
 .badge-bloqueo {
   background: var(--alta-suave);
   color: var(--alta-texto);
+  border: 1px solid var(--alta-borde);
 }
 
 .badge-desbloqueo {
   background: var(--esmeralda-suave);
   color: var(--esmeralda-oscuro);
+  border: 1px solid var(--esmeralda-borde);
 }
 
 .badge-estado {
   display: inline-block;
-  padding: 2px 7px;
-  border-radius: 99px;
+  padding: 2px 8px;
+  border-radius: var(--radio-pill);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .badge-activo {
   background: var(--alta-suave);
   color: var(--alta-texto);
+  border: 1px solid var(--alta-borde);
 }
 
 .badge-retirado {
-  background: var(--panel2);
+  background: var(--panel-suave);
   color: var(--tenue);
   border: 1px solid var(--borde);
 }
@@ -641,9 +1582,10 @@ td.mono, .mono {
 .badge-fallido {
   background: var(--media-suave);
   color: var(--media-texto);
+  border: 1px solid var(--media-borde);
 }
 
-/* Aviso emergente con borde de confirmación esmeralda */
+/* Notificación emergente tipo toast */
 .aviso {
   position: fixed;
   right: 24px;
@@ -653,14 +1595,15 @@ td.mono, .mono {
   border: 1px solid var(--borde);
   border-left: 4px solid var(--esmeralda);
   padding: 13px 18px;
-  border-radius: 8px;
+  border-radius: var(--radio-md);
   opacity: 0;
   transform: translateY(10px);
-  transition: opacity 0.25s, transform 0.25s;
-  max-width: 380px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
+  max-width: 400px;
+  box-shadow: var(--sombra-elevada);
   z-index: 9999;
-  font-weight: 500;
+  font-weight: 550;
+  font-size: 13px;
   pointer-events: none;
 }
 
@@ -670,9 +1613,84 @@ td.mono, .mono {
   pointer-events: auto;
 }
 
-/* Reglas adaptativas */
-@media(max-width: 900px) {
-  .rejilla {
+/* Reglas adaptativas para pantallas medianas y móviles */
+@media (max-width: 1024px) {
+  html, body {
+    height: auto;
+    overflow: auto;
+  }
+
+  .app-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    flex-direction: column;
+  }
+
+  .app-cuerpo {
+    height: auto;
+    overflow: visible;
+  }
+
+  .app-contenido {
+    overflow: visible;
+  }
+
+  .vista-fijada.activa {
+    height: auto;
+    overflow: visible;
+  }
+
+  .alertas-lista-scroll {
+    overflow: visible;
+  }
+
+  .app-sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 10px 16px;
+  }
+
+  .sidebar-marca {
+    padding: 0;
+    border-bottom: none;
+    margin-right: 16px;
+  }
+
+  .sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow-y: visible;
+    padding: 6px 0;
+    gap: 6px;
+  }
+
+  .sidebar-nav button {
+    width: auto;
+    padding: 7px 12px;
+    font-size: 12.5px;
+  }
+
+  .sidebar-pie {
+    display: none;
+  }
+
+  .bento-rejilla {
     grid-template-columns: 1fr;
+  }
+
+  .bento-hero,
+  .bento-seguridad,
+  .bento-trafico,
+  .bento-distribucion {
+    grid-column: 1;
+  }
+
+  .app-contenido {
+    padding: 18px 16px 28px;
   }
 }

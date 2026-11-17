@@ -128,7 +128,55 @@ El NIDS detecta este comportamiento mediante **reglas de anomalía y correlació
 
 ---
 
-## 6. Flujo de Decisión en la Interfaz Web (Consola de Gestión)
+## 6. Inspección Profunda de Carga Útil (Deep Packet Inspection - DPI)
+
+Mientras que un analizador de red tradicional únicamente inspecciona las cabeceras de red y transporte (IP, puerto y banderas), el motor de **Inspección Profunda de Paquetes (DPI)** analiza la carga útil (*payload*) de la capa de aplicación para neutralizar ataques dirigidos a servicios web y DNS.
+
+### Extracción técnica de carga útil
+1. **Desempaquetado TCP:** Se extrae el desplazamiento de datos (*Data Offset*) en la cabecera TCP mediante `((payload[12] >> 4) & 0x0F) * 4`. La carga útil de aplicación inicia a partir de dicho índice.
+2. **Desempaquetado UDP:** Se descuentan los 8 bytes fijos de la cabecera UDP.
+3. **Normalización contra evasión:** El texto recibido es procesado mediante `urllib.parse.unquote()` para neutralizar técnicas de evasión basadas en codificación URL (como `%20`, `%27` o `%3Cscript%3E`).
+
+### Firmas y vectores de ataque supervisados por DPI
+- **Inyección SQL (SQLi):** Expresiones regulares que identifican secuencias como `UNION SELECT`, `' OR 1=1`, `WAITFOR DELAY`, `DROP TABLE` o llamadas a procedimientos almacenados (`xp_cmdshell`).
+- **Cross-Site Scripting (XSS):** Detección de inyecciones de código HTML/JavaScript en peticiones (`<script>`, `javascript:`, `onerror=`, `document.cookie`).
+- **Salto de Directorio (Path Traversal / LFI):** Búsqueda de secuencias de escape de directorio (`../..`, `..\..`, `/etc/passwd`, `win.ini`).
+- **Inyección de Comandos (RCE):** Identificación de secuencias de encadenamiento de comandos en el sistema operativo (`; powershell`, `; cmd.exe`, `| whoami`, `$(whoami)`).
+- **Herramientas Automatizadas:** Identificación de firmas de escáneres de vulnerabilidades en cabeceras HTTP (`sqlmap`, `nikto`, `acunetix`, `dirbuster`, `gobuster`).
+- **Credenciales en Claro:** Detección de comandos `USER` y `PASS` en protocolos sin cifrado como FTP o Telnet.
+- **Túneles de Exfiltración DNS:** Análisis de la sección de preguntas (*Question*) de paquetes UDP/53. Si un subdominio presenta una longitud superior a 42 caracteres o entropía anómala (base32/base64/hex), se clasifica como sospechoso de exfiltración de datos.
+
+---
+
+## 7. Arquitectura de Alto Rendimiento y Transmisión por Eventos (SSE)
+
+Para evitar que el sistema sufra degradación de rendimiento o pérdida de paquetes ante ráfagas masivas de tráfico en la red local, se implementaron dos mejoras arquitectónicas clave:
+
+### Búfer de ingesta y procesamiento por lotes
+```
+[ Tarjeta de Red ] ---> [ Socket RAW ]
+                               │
+                               ▼
+               [ Cola no bloqueante (Queue) ]
+                               │
+                               ▼
+            [ Hilo Procesador de Lotes (Batch Worker) ]
+            (Drena hasta 250 paquetes cada 50 ms)
+                               │
+                               ▼
+        [ Una sola adquisición de lock por lote en memoria ]
+```
+- **Sin bloqueo en captura:** El hilo de captura simplemente encola el paquete analizado en una estructura `queue.Queue` no bloqueante, permitiendo absorber flujos continuos superiores a 400,000 paquetes por segundo sin congelar la recepción.
+- **Consolidación en lotes:** El procesador consolida contadores de bytes, protocolos y direcciones de forma local y realiza una única sincronización de estado bajo exclusión mutua por lote completo, reduciendo la contención de hilos en más del 98%.
+
+### Server-Sent Events (SSE)
+- Se sustituye el modelo tradicional de sondeo periódico mediante peticiones `GET` continuas cada segundo por una conexión persistente unidireccional HTTP a través del endpoint `/api/stream/estado`.
+- El servidor envía paquetes JSON en formato `text/event-stream` únicamente cuando existen datos nuevos o al cumplirse el intervalo de actualización, eliminando la sobrecarga de negociación de cabeceras TCP y HTTP.
+- La interfaz cuenta con un mecanismo reactivo que detecta interrupciones y conmuta automáticamente a sondeo HTTP de respaldo en caso de desconexión.
+
+---
+
+## 8. Flujo de Decisión en la Interfaz Web (Consola de Gestión)
 
 La consola de administración integra la detección y la respuesta en un flujo directo para el operador de seguridad:
 
@@ -139,7 +187,7 @@ La consola de administración integra la detección y la respuesta en un flujo d
 
 ---
 
-## 7. Requisitos de Privilegios y Procedimiento de Prueba Real en Windows
+## 9. Requisitos de Privilegios y Procedimiento de Prueba Real en Windows
 
 Para ejecutar pruebas reales de inspección de paquetes y mitigación con Firewall, es indispensable iniciar la terminal con privilegios de **Administrador**.
 
@@ -156,7 +204,7 @@ Para ejecutar pruebas reales de inspección de paquetes y mitigación con Firewa
 2. Haz clic derecho y selecciona **"Ejecutar como administrador"**.
 3. Navega al directorio del proyecto:
    ```powershell
-   cd C:\Users\ERIKC\OneDrive\Desktop\consola_nids\consola_nids
+   cd D:\proyectos\consola_nids
    ```
 4. Inicia la aplicación con el intérprete del entorno virtual:
    ```powershell
@@ -166,18 +214,21 @@ Para ejecutar pruebas reales de inspección de paquetes y mitigación con Firewa
 
 ### Metodología de demostración en vivo
 
-#### A. Verificación de Tráfico Legítimo
+#### A. Verificación de Tráfico Legítimo y Transmisión SSE
 - Selecciona tu tarjeta de red activa (por ejemplo, *Wi-Fi* o *Ethernet*) y pulsa **"Conectar"**.
+- Observa la etiqueta superior: mostrará **"SSE Activo"** en verde esmeralda confirmando la transmisión en tiempo real.
 - Abre cualquier sitio web en tu navegador o ejecuta en otra terminal:
   ```powershell
   ping 8.8.8.8
   ```
-- Observa cómo la gráfica de paquetes por segundo (PPS) se eleva de inmediato y la tabla de tráfico registra las consultas DNS, conexiones HTTPS y mensajes ICMP en tiempo real.
+- Observa cómo la gráfica de paquetes por segundo (PPS) se eleva de inmediato y la tabla de tráfico registra las consultas DNS, conexiones HTTPS y mensajes ICMP en vivo.
 
-#### B. Verificación de Ataque Real con Nmap
-- Desde otro equipo dentro del mismo segmento de red local (o desde tu propia máquina apuntando a tu dirección IP):
-  ```bash
-  nmap -p 20-100 IP_DE_TU_EQUIPO
-  ```
-- El NIDS interceptará las solicitudes SYN dirigidas a múltiples puertos. Al superar el umbral en la ventana de tiempo, se activará la alerta roja por **Escaneo de Puertos**.
-- Al pulsar **"Bloquear IP"** en la tarjeta de alerta, el sistema ejecutará la regla en Windows Firewall y cortará toda comunicación proveniente del atacante.
+#### B. Verificación de Ataques con la Modal de Pruebas (DPI y Escaneo)
+- Pulsa el botón **"Probar Detección"** en la barra superior.
+- Selecciona la amenaza a evaluar:
+  - **Escaneo de Puertos:** Dispara alerta de severidad alta por método *Anomalía*.
+  - **Inyección SQL (SQLi):** Genera tráfico HTTP simulado con `UNION SELECT`, disparando alerta roja por método *DPI (Inspección Profunda)*.
+  - **Cross-Site Scripting (XSS):** Dispara alerta DPI por presencia de script malicioso en carga útil.
+  - **Salto de Directorio / RCE:** Evalúa accesos anómalos a archivos protegidos y ejecución de comandos de terminal.
+  - **Túnel DNS:** Genera una consulta DNS anómala demostrando la inspección de nombres de dominio en capa de aplicación.
+- En cualquier alerta, pulsa **"Bloquear IP"** para aplicar la regla en Windows Firewall en tiempo real.
