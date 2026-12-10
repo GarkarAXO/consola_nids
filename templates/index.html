@@ -450,7 +450,13 @@
         <div class="campo" style="margin-bottom:12px">
           <label for="selTipoAtaque">Tipo de Amenaza a Simular</label>
           <select id="selTipoAtaque">
-            <option value="escaneo">Escaneo de Puertos (Port Scan por Anomalía)</option>
+            <option value="escaneo">Escaneo de Puertos (Port Scan - Alta)</option>
+            <option value="ping_sweep">Barrido de Equipos / Ping Sweep (ICMP - Media)</option>
+            <option value="fuerza_bruta_ssh">Fuerza Bruta SSH - Puerto 22 (Alta)</option>
+            <option value="fuerza_bruta_rdp">Fuerza Bruta RDP - Puerto 3389 (Alta)</option>
+            <option value="syn_flood">Inundación de Tráfico SYN Flood (Alta)</option>
+            <option value="icmp_flood">Inundación de Tráfico ICMP Flood (Alta)</option>
+            <option value="telnet">Uso de Protocolo Inseguro - Telnet 23 (Baja)</option>
             <option value="sqli">Inyección SQL - SQLi (DPI de Carga Útil)</option>
             <option value="xss">Cross-Site Scripting - XSS (DPI Web)</option>
             <option value="path_traversal">Salto de Directorio - Path Traversal (DPI Web)</option>

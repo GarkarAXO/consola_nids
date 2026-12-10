@@ -94,6 +94,10 @@ for _a in reversed(db.consultar_alertas(limite=500)):
 CONFIG_PREDETERMINADA = {
     "ventana_seg": 10,
     "umbral_conexiones": 8,
+    "ventana_ping_sweep_seg": 10,
+    "umbral_ping_sweep": 10,
+    "ventana_fuerza_bruta_seg": 60,
+    "umbral_fuerza_bruta": 10,
     "umbral_mismo_puerto": 15,
     "umbral_dns": 15,
     "umbral_pps": 300,
@@ -693,6 +697,69 @@ def api_config():
             except (ValueError, TypeError):
                 errores.append("El valor de umbral_conexiones debe ser numérico.")
 
+        # Validación de ventana y umbral para barrido de equipos (Ping Sweep)
+        if "ventana_ping_sweep_seg" in nuevos:
+            try:
+                val = int(nuevos["ventana_ping_sweep_seg"])
+                if 1 <= val <= 300:
+                    configuracion["ventana_ping_sweep_seg"] = val
+                else:
+                    errores.append("La ventana de ping sweep debe estar entre 1 y 300 segundos.")
+            except (ValueError, TypeError):
+                errores.append("El valor de ventana_ping_sweep_seg debe ser numérico.")
+
+        if "umbral_ping_sweep" in nuevos:
+            try:
+                val = int(nuevos["umbral_ping_sweep"])
+                if 2 <= val <= 1000:
+                    configuracion["umbral_ping_sweep"] = val
+                else:
+                    errores.append("El umbral de ping sweep debe estar entre 2 y 1000 equipos.")
+            except (ValueError, TypeError):
+                errores.append("El valor de umbral_ping_sweep debe ser numérico.")
+
+        # Validación de ventana y umbral para fuerza bruta SSH / RDP
+        if "ventana_fuerza_bruta_seg" in nuevos:
+            try:
+                val = int(nuevos["ventana_fuerza_bruta_seg"])
+                if 5 <= val <= 600:
+                    configuracion["ventana_fuerza_bruta_seg"] = val
+                else:
+                    errores.append("La ventana de fuerza bruta debe estar entre 5 y 600 segundos.")
+            except (ValueError, TypeError):
+                errores.append("El valor de ventana_fuerza_bruta_seg debe ser numérico.")
+
+        if "umbral_fuerza_bruta" in nuevos:
+            try:
+                val = int(nuevos["umbral_fuerza_bruta"])
+                if 2 <= val <= 1000:
+                    configuracion["umbral_fuerza_bruta"] = val
+                else:
+                    errores.append("El umbral de fuerza bruta debe estar entre 2 y 1000 intentos.")
+            except (ValueError, TypeError):
+                errores.append("El valor de umbral_fuerza_bruta debe ser numérico.")
+
+        # Validación de umbral de sondeo reiterado al mismo puerto y consultas DNS
+        if "umbral_mismo_puerto" in nuevos:
+            try:
+                val = int(nuevos["umbral_mismo_puerto"])
+                if 2 <= val <= 1000:
+                    configuracion["umbral_mismo_puerto"] = val
+                else:
+                    errores.append("El umbral de sondeo al mismo puerto debe estar entre 2 y 1000.")
+            except (ValueError, TypeError):
+                errores.append("El valor de umbral_mismo_puerto debe ser numérico.")
+
+        if "umbral_dns" in nuevos:
+            try:
+                val = int(nuevos["umbral_dns"])
+                if 2 <= val <= 5000:
+                    configuracion["umbral_dns"] = val
+                else:
+                    errores.append("El umbral de consultas DNS debe estar entre 2 y 5000.")
+            except (ValueError, TypeError):
+                errores.append("El valor de umbral_dns debe ser numérico.")
+
         # Validación estricta de umbral de paquetes por segundo
         if "umbral_pps" in nuevos:
             try:
@@ -921,6 +988,24 @@ def api_simular_ataque():
     if tipo == "escaneo":
         capturador.simular_ataque_escaneo(res_ip)
         mensaje = f"Ráfaga de escaneo de puertos simulada desde {res_ip}"
+    elif tipo == "ping_sweep":
+        capturador.simular_ping_sweep(res_ip)
+        mensaje = f"Barrido de equipos (Ping Sweep) simulado desde {res_ip}"
+    elif tipo == "fuerza_bruta_ssh":
+        capturador.simular_fuerza_bruta(servicio="ssh", ip_atacante=res_ip)
+        mensaje = f"Fuerza bruta SSH (puerto 22) simulada desde {res_ip}"
+    elif tipo == "fuerza_bruta_rdp":
+        capturador.simular_fuerza_bruta(servicio="rdp", ip_atacante=res_ip)
+        mensaje = f"Fuerza bruta RDP (puerto 3389) simulada desde {res_ip}"
+    elif tipo == "syn_flood":
+        capturador.simular_inundacion(tipo="syn", ip_atacante=res_ip)
+        mensaje = f"Inundación de tráfico SYN simulada desde {res_ip}"
+    elif tipo == "icmp_flood":
+        capturador.simular_inundacion(tipo="icmp", ip_atacante=res_ip)
+        mensaje = f"Inundación de tráfico ICMP simulada desde {res_ip}"
+    elif tipo == "telnet":
+        capturador.simular_telnet(res_ip)
+        mensaje = f"Intento de conexión Telnet (puerto 23) simulado desde {res_ip}"
     else:
         capturador.simular_ataque_dpi(tipo=tipo, ip_atacante=res_ip)
         mensaje = f"Ataque simulado de tipo '{tipo}' (DPI) generado desde {res_ip}"

@@ -5,9 +5,10 @@ Autor:
 Este modulo realiza la captura y analisis de paquetes de red en tiempo real sobre
 la interfaz seleccionada. Decodifica las cabeceras IPv4, TCP, UDP e ICMP, extrae
 y analiza la carga util de capa de aplicacion, y evalua los paquetes contra reglas
-de deteccion por anomalia (escaneos de puertos y rafagas DoS), firmas de puertos
-criticos e inspeccion profunda de carga util (SQLi, XSS, Path Traversal, RCE, escaneres
-web y anomalias en consultas DNS).
+de deteccion por anomalia (escaneos de puertos, barrido ICMP, fuerza bruta SSH/RDP
+e inundaciones SYN/ICMP), firmas de protocolos inseguros o puertos criticos e
+inspeccion profunda de carga util (SQLi, XSS, Path Traversal, RCE, escaneres web y
+anomalias en consultas DNS).
 """
 
 import collections
@@ -75,12 +76,13 @@ class MotorDeteccion:
         self.callback_alerta = callback_alerta
         self.obtener_config = obtener_configuracion
 
-        # Estructuras para seguimiento de conexiones por IP de origen
-        self.historial_puertos = collections.defaultdict(lambda: collections.deque(maxlen=100))
-        self.historial_mismo_puerto = collections.defaultdict(lambda: collections.deque(maxlen=100))
-        self.historial_dns = collections.defaultdict(lambda: collections.deque(maxlen=100))
-        self.contador_pps_ip = collections.defaultdict(int)
-        self.ultimo_reinicio_pps = time.time()
+        # Estructuras para seguimiento temporal de eventos de red
+        self.historial_puertos = collections.defaultdict(dict)
+        self.historial_ping_sweep = collections.defaultdict(dict)
+        self.historial_fuerza_bruta = collections.defaultdict(collections.deque)
+        self.historial_mismo_puerto = collections.defaultdict(lambda: collections.deque(maxlen=200))
+        self.historial_inundacion = collections.defaultdict(collections.deque)
+        self.historial_dns = collections.defaultdict(lambda: collections.deque(maxlen=200))
         self.ultimo_aviso = {}
 
     def _esta_en_enfriamiento(self, clave_alerta, tiempo_enfriamiento):
@@ -114,10 +116,12 @@ class MotorDeteccion:
         """Evalua un paquete individual contra el conjunto de reglas del NIDS y DPI."""
         src = p.get("src", "")
         dst = p.get("dst", "")
-        puerto_dst = p.get("puerto_dst") or p.get("puerto", 0)
+        proto = p.get("proto", "")
+        puerto_dst = p.get("puerto_dst") or p.get("puerto") or 0
+        icmp_type = p.get("icmp_type")
         ahora = time.time()
 
-        if not src or not puerto_dst:
+        if not src:
             return
 
         cfg = self.obtener_config()
@@ -127,29 +131,86 @@ class MotorDeteccion:
 
         ventana = cfg.get("ventana_seg", 10)
         umbral_conexiones = cfg.get("umbral_conexiones", 8)
+        ventana_ping_sweep = cfg.get("ventana_ping_sweep_seg", 10)
+        umbral_ping_sweep = cfg.get("umbral_ping_sweep", 10)
+        ventana_fuerza_bruta = cfg.get("ventana_fuerza_bruta_seg", 60)
+        umbral_fuerza_bruta = cfg.get("umbral_fuerza_bruta", 10)
         umbral_pps = cfg.get("umbral_pps", 300)
         enfriamiento = cfg.get("enfriamiento_seg", 20)
 
-        # Determinar si el paquete es una respuesta de conexion TCP (RST o ACK sin SYN)
-        # para evitar atribuir a la victima un escaneo cuando responde rechazando sondas.
+        # Clasificacion de banderas TCP para distinguir intentos de conexion de respuestas
         tcp_flags = p.get("tcp_flags") or {}
-        es_respuesta_tcp = False
-        if p.get("proto") == "TCP" and tcp_flags:
-            if tcp_flags.get("rst") or (tcp_flags.get("ack") and not tcp_flags.get("syn")):
-                es_respuesta_tcp = True
+        es_tcp = (proto == "TCP")
+        es_intento_tcp = bool(es_tcp and tcp_flags.get("syn") and not tcp_flags.get("ack"))
 
-        # Regla 1: Deteccion de Escaneo de Puertos (Port Scanning por Anomalia)
-        if not es_respuesta_tcp:
-            cola_puertos = self.historial_puertos[src]
-            cola_puertos.append((ahora, puerto_dst))
+        # Regla 1: Barrido de equipos (Ping Sweep) por ICMP Echo Request
+        if proto == "ICMP" and icmp_type == 8 and dst:
+            destinos_icmp = self.historial_ping_sweep[src]
+            destinos_icmp[dst] = ahora
 
-            # Filtrar solo conexiones dentro de la ventana de analisis
-            while cola_puertos and ahora - cola_puertos[0][0] > ventana:
-                cola_puertos.popleft()
+            expirados_icmp = [ip_d for ip_d, ts in destinos_icmp.items() if ahora - ts > ventana_ping_sweep]
+            for ip_d in expirados_icmp:
+                del destinos_icmp[ip_d]
 
-            puertos_distintos = {puerto for _, puerto in cola_puertos}
+            if len(destinos_icmp) >= umbral_ping_sweep:
+                clave = ("ping_sweep", src)
+                self._notificar_alerta({
+                    "tipo": "Barrido de Equipos (Ping Sweep)",
+                    "severidad": "media",
+                    "metodo": "Anomalia",
+                    "src": src,
+                    "dst": dst,
+                    "puerto": 0,
+                    "descripcion": (
+                        f"La IP {src} envio solicitudes ICMP Echo Request a {len(destinos_icmp)} "
+                        f"equipos distintos en menos de {ventana_ping_sweep} segundos."
+                    )
+                }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
 
-            if len(puertos_distintos) >= umbral_conexiones:
+        # Regla 2: Inundacion de trafico SYN o ICMP hacia un mismo destino (ventana deslizante de 1 s)
+        tipo_inundacion = None
+        if es_intento_tcp:
+            tipo_inundacion = "SYN"
+        elif proto == "ICMP":
+            tipo_inundacion = "ICMP"
+
+        if tipo_inundacion and dst:
+            cola_inundacion = self.historial_inundacion[(dst, tipo_inundacion)]
+            cola_inundacion.append(ahora)
+
+            while cola_inundacion and ahora - cola_inundacion[0] > 1.0:
+                cola_inundacion.popleft()
+
+            if len(cola_inundacion) >= umbral_pps:
+                clave = ("inundacion_trafico", dst, tipo_inundacion)
+                self._notificar_alerta({
+                    "tipo": f"Inundacion de Trafico ({tipo_inundacion} Flood)",
+                    "severidad": "alta",
+                    "metodo": "Anomalia",
+                    "src": src,
+                    "dst": dst,
+                    "puerto": puerto_dst,
+                    "descripcion": (
+                        f"Flujo anomalo de trafico {tipo_inundacion} ({len(cola_inundacion)} pps) "
+                        f"dirigido hacia el destino {dst}."
+                    )
+                }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
+
+        # Las reglas posteriores requieren puerto de destino (TCP/UDP)
+        if not puerto_dst:
+            return
+
+        # Regla 3: Deteccion de Escaneo de Puertos (> umbral puertos distintos en ventana)
+        es_sondeo_udp = (proto == "UDP" and p.get("puerto_src") != 53)
+        if es_intento_tcp or es_sondeo_udp:
+            puertos_src = self.historial_puertos[src]
+            puertos_src[puerto_dst] = ahora
+
+            expirados_pto = [pto for pto, ts in puertos_src.items() if ahora - ts > ventana]
+            for pto in expirados_pto:
+                del puertos_src[pto]
+
+            if len(puertos_src) > umbral_conexiones:
                 clave = ("port_scan", src)
                 self._notificar_alerta({
                     "tipo": "Escaneo de Puertos (Port Scan)",
@@ -159,48 +220,71 @@ class MotorDeteccion:
                     "dst": dst,
                     "puerto": puerto_dst,
                     "descripcion": (
-                        f"La IP {src} intento conectar a {len(puertos_distintos)} puertos "
+                        f"La IP {src} intento conectar a {len(puertos_src)} puertos "
                         f"diferentes en menos de {ventana} segundos."
                     )
                 }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
 
-            # Regla 1b: Sondeo Reiterado de un Mismo Puerto TCP (Connection Flood / Port Hammering)
-            if p.get("proto") == "TCP":
-                cola_mismo_puerto = self.historial_mismo_puerto[(src, puerto_dst)]
-                cola_mismo_puerto.append(ahora)
-                while cola_mismo_puerto and ahora - cola_mismo_puerto[0] > ventana:
-                    cola_mismo_puerto.popleft()
+        # Regla 4: Deteccion de Fuerza Bruta SSH (22) o RDP (3389)
+        if es_intento_tcp and puerto_dst in (22, 3389):
+            cola_fb = self.historial_fuerza_bruta[(src, dst, puerto_dst)]
+            cola_fb.append(ahora)
 
-                umbral_mismo_puerto = cfg.get("umbral_mismo_puerto", 15)
-                if len(cola_mismo_puerto) >= umbral_mismo_puerto:
-                    clave = ("conn_flood", src, puerto_dst)
-                    self._notificar_alerta({
-                        "tipo": "Sondeo Reiterado de Puerto (Connection Flood)",
-                        "severidad": "media",
-                        "metodo": "Anomalia",
-                        "src": src,
-                        "dst": dst,
-                        "puerto": puerto_dst,
-                        "descripcion": (
-                            f"La IP {src} genero {len(cola_mismo_puerto)} intentos de conexion repetidos "
-                            f"hacia el puerto {puerto_dst} en menos de {ventana} segundos."
-                        )
-                    }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
+            while cola_fb and ahora - cola_fb[0] > ventana_fuerza_bruta:
+                cola_fb.popleft()
 
-        # Regla 2: Conexion a Puertos Criticos o Sensibles (Deteccion por Firma)
+            if len(cola_fb) >= umbral_fuerza_bruta:
+                servicio_fb = "SSH" if puerto_dst == 22 else "RDP"
+                clave = ("fuerza_bruta_remota", src, dst, puerto_dst)
+                self._notificar_alerta({
+                    "tipo": f"Fuerza Bruta {servicio_fb}",
+                    "severidad": "alta",
+                    "metodo": "Anomalia",
+                    "src": src,
+                    "dst": dst,
+                    "puerto": puerto_dst,
+                    "descripcion": (
+                        f"La IP {src} realizo {len(cola_fb)} intentos de conexion hacia "
+                        f"{servicio_fb} (puerto {puerto_dst}) en {dst} en menos de {ventana_fuerza_bruta} segundos."
+                    )
+                }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
+
+        # Regla 4b: Sondeo Reiterado de un Mismo Puerto TCP (otros puertos)
+        if es_intento_tcp and puerto_dst not in (22, 3389):
+            cola_mismo_puerto = self.historial_mismo_puerto[(src, puerto_dst)]
+            cola_mismo_puerto.append(ahora)
+            while cola_mismo_puerto and ahora - cola_mismo_puerto[0] > ventana:
+                cola_mismo_puerto.popleft()
+
+            umbral_mismo_puerto = cfg.get("umbral_mismo_puerto", 15)
+            if len(cola_mismo_puerto) >= umbral_mismo_puerto:
+                clave = ("conn_flood", src, puerto_dst)
+                self._notificar_alerta({
+                    "tipo": "Sondeo Reiterado de Puerto (Connection Flood)",
+                    "severidad": "media",
+                    "metodo": "Anomalia",
+                    "src": src,
+                    "dst": dst,
+                    "puerto": puerto_dst,
+                    "descripcion": (
+                        f"La IP {src} genero {len(cola_mismo_puerto)} intentos de conexion repetidos "
+                        f"hacia el puerto {puerto_dst} en menos de {ventana} segundos."
+                    )
+                }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
+
+        # Regla 5: Conexion a Puertos Criticos y Protocolos Inseguros (Deteccion por Firma)
         puertos_criticos = {
-            21: ("FTP sin cifrar", "media"),
-            23: ("Telnet sin cifrar", "alta"),
-            445: ("SMB / Vector de propagacion", "media"),
-            3389: ("RDP Escritorio Remoto", "media"),
-            4444: ("Metasploit / Payload comun", "alta"),
+            21: ("FTP sin cifrar", "media", "Acceso a Puerto Sensible"),
+            23: ("Telnet (protocolo inseguro en texto claro)", "baja", "Uso de Protocolo Inseguro (Telnet)"),
+            445: ("SMB / Vector de propagacion", "media", "Acceso a Puerto Sensible"),
+            4444: ("Metasploit / Payload comun", "alta", "Acceso a Puerto Sensible"),
         }
 
-        if not es_respuesta_tcp and puerto_dst in puertos_criticos:
-            servicio, severidad = puertos_criticos[puerto_dst]
+        if (es_intento_tcp or not es_tcp) and puerto_dst in puertos_criticos:
+            servicio, severidad, tipo_alerta = puertos_criticos[puerto_dst]
             clave = ("puerto_critico", src, puerto_dst)
             self._notificar_alerta({
-                "tipo": "Acceso a Puerto Sensible",
+                "tipo": tipo_alerta,
                 "severidad": severidad,
                 "metodo": "Firma",
                 "src": src,
@@ -209,28 +293,7 @@ class MotorDeteccion:
                 "descripcion": f"Intento de comunicacion hacia el servicio {servicio} en puerto {puerto_dst}."
             }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
 
-        # Regla 3: Rafaga de Trafico / Posible DoS (Anomalia de Volumen)
-        if ahora - self.ultimo_reinicio_pps >= 1.0:
-            self.contador_pps_ip.clear()
-            self.ultimo_reinicio_pps = ahora
-
-        self.contador_pps_ip[src] += 1
-        if self.contador_pps_ip[src] > umbral_pps:
-            clave = ("volumen_dos", src)
-            self._notificar_alerta({
-                "tipo": "Rafaga Anomala de Trafico (Posible DoS)",
-                "severidad": "alta",
-                "metodo": "Anomalia",
-                "src": src,
-                "dst": dst,
-                "puerto": puerto_dst,
-                "descripcion": (
-                    f"Flujo anomalo de paquetes ({self.contador_pps_ip[src]} pps) "
-                    f"proveniente de {src}."
-                )
-            }, enfriamiento_seg=enfriamiento, clave_enfriamiento=clave)
-
-        # Reglas 4 a 10: Inspeccion Profunda de Carga Util (DPI)
+        # Reglas 6 a 12: Inspeccion Profunda de Carga Util (DPI)
         dpi_activo = bool(cfg.get("inspeccion_dpi", 1))
         if not dpi_activo:
             return
@@ -423,6 +486,7 @@ class CapturadorRed:
         app_payload = b""
         dominio_dns = ""
         tcp_flags = {}
+        tipo_icmp = None
 
         if protocolo_num == 6 and len(payload) >= 14:  # TCP
             nombre_proto = "TCP"
@@ -495,6 +559,7 @@ class CapturadorRed:
             "puerto_src": puerto_src,
             "puerto_dst": puerto_dst,
             "tcp_flags": tcp_flags,
+            "icmp_type": tipo_icmp,
             "len": longitud_total or len(datos),
             "info": info or f"Protocolo {nombre_proto}",
             "payload_raw": app_payload,
@@ -704,6 +769,133 @@ class CapturadorRed:
             "payload_len": len(carga),
             "payload_txt": carga.decode("latin1", errors="replace")[:300],
             "dominio_dns": dominio,
+        }
+        self.registrar_paquete(p)
+        self.motor.analizar(p)
+
+    def simular_ping_sweep(self, ip_atacante="192.168.1.185"):
+        """
+        Genera una rafaga controlada de solicitudes ICMP Echo Request hacia
+        multiples equipos distintos para probar la deteccion de Ping Sweep.
+        """
+        for octeto in range(101, 113):
+            p = {
+                "src": ip_atacante,
+                "dst": f"192.168.1.{octeto}",
+                "proto": "ICMP",
+                "puerto": 0,
+                "puerto_src": 0,
+                "puerto_dst": 0,
+                "tcp_flags": {},
+                "icmp_type": 8,
+                "len": 60,
+                "info": "Echo Request (Ping)",
+                "payload_raw": b"",
+                "payload_len": 0,
+                "payload_txt": "",
+                "dominio_dns": "",
+            }
+            self.registrar_paquete(p)
+            self.motor.analizar(p)
+            time.sleep(0.03)
+
+    def simular_fuerza_bruta(self, servicio="ssh", ip_atacante="192.168.1.185"):
+        """
+        Genera intentos reiterados de conexion TCP SYN al puerto 22 (SSH) o 3389 (RDP)
+        para comprobar la deteccion de fuerza bruta en ventana de 60 segundos.
+        """
+        puerto_objetivo = 3389 if servicio == "rdp" else 22
+        nombre_srv = "RDP" if puerto_objetivo == 3389 else "SSH"
+        ip_objetivo = self.interfaz_ip or "192.168.1.100"
+
+        for i in range(12):
+            p = {
+                "src": ip_atacante,
+                "dst": ip_objetivo,
+                "proto": "TCP",
+                "puerto": puerto_objetivo,
+                "puerto_src": 50000 + i,
+                "puerto_dst": puerto_objetivo,
+                "tcp_flags": {"syn": True, "ack": False, "fin": False, "rst": False},
+                "icmp_type": None,
+                "len": 64,
+                "info": f"TCP SYN (Intento {nombre_srv})",
+                "payload_raw": b"",
+                "payload_len": 0,
+                "payload_txt": "",
+                "dominio_dns": "",
+            }
+            self.registrar_paquete(p)
+            self.motor.analizar(p)
+            time.sleep(0.03)
+
+    def simular_inundacion(self, tipo="syn", ip_atacante="192.168.1.185"):
+        """
+        Genera una rafaga superior a 300 paquetes en menos de 1 segundo hacia un mismo
+        destino usando TCP SYN o ICMP Echo Request para probar deteccion de inundacion.
+        """
+        ip_objetivo = self.interfaz_ip or "192.168.1.100"
+        es_icmp = (tipo == "icmp")
+
+        for i in range(320):
+            if es_icmp:
+                p = {
+                    "src": ip_atacante,
+                    "dst": ip_objetivo,
+                    "proto": "ICMP",
+                    "puerto": 0,
+                    "puerto_src": 0,
+                    "puerto_dst": 0,
+                    "tcp_flags": {},
+                    "icmp_type": 8,
+                    "len": 60,
+                    "info": "Echo Request (Inundacion ICMP)",
+                    "payload_raw": b"",
+                    "payload_len": 0,
+                    "payload_txt": "",
+                    "dominio_dns": "",
+                }
+            else:
+                p = {
+                    "src": ip_atacante,
+                    "dst": ip_objetivo,
+                    "proto": "TCP",
+                    "puerto": 80,
+                    "puerto_src": 40000 + (i % 20000),
+                    "puerto_dst": 80,
+                    "tcp_flags": {"syn": True, "ack": False, "fin": False, "rst": False},
+                    "icmp_type": None,
+                    "len": 64,
+                    "info": "TCP SYN (Inundacion SYN)",
+                    "payload_raw": b"",
+                    "payload_len": 0,
+                    "payload_txt": "",
+                    "dominio_dns": "",
+                }
+            self.registrar_paquete(p)
+            self.motor.analizar(p)
+
+    def simular_telnet(self, ip_atacante="192.168.1.185"):
+        """
+        Genera un intento de conexion TCP SYN al puerto 23 (Telnet) para verificar
+        la alerta inmediata de protocolo inseguro con severidad baja.
+        """
+        ip_objetivo = self.interfaz_ip or "192.168.1.100"
+        p = {
+            "src": ip_atacante,
+            "dst": ip_objetivo,
+            "proto": "TCP",
+            "puerto": 23,
+            "puerto_src": 53100,
+            "puerto_dst": 23,
+            "tcp_flags": {"syn": True, "ack": False, "fin": False, "rst": False},
+            "icmp_type": None,
+            "len": 64,
+            "info": "TCP SYN (Intento Telnet)",
+            "payload_raw": b"",
+            "payload_len": 0,
+            "payload_txt": "",
+            "dominio_dns": "",
         }
         self.registrar_paquete(p)
         self.motor.analizar(p)

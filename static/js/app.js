@@ -25,12 +25,16 @@ let temporizadorSondeo = null;
 
 // Descripciones de parámetros para la pestaña de configuración
 const AYUDA = {
-  ventana_seg: ["Ventana de análisis (s)", "Tiempo de agrupación de tráfico para evaluación de umbrales."],
-  umbral_conexiones: ["Umbral escaneo puertos distintos", "Límite de puertos diferentes sondeados por una IP antes de alertar."],
-  umbral_mismo_puerto: ["Umbral sondeo mismo puerto", "Intentos repetidos hacia un mismo puerto antes de alertar por inundación."],
+  ventana_seg: ["Ventana de análisis (s)", "Tiempo de agrupación de tráfico para escaneo de puertos y sondeos."],
+  umbral_conexiones: ["Umbral escaneo puertos distintos", "Límite de puertos diferentes (> umbral) sondeados por una IP antes de alertar."],
+  ventana_ping_sweep_seg: ["Ventana ping sweep (s)", "Tiempo de agrupación para detectar barridos ICMP Echo Request."],
+  umbral_ping_sweep: ["Umbral ping sweep (equipos)", "Cantidad mínima de equipos distintos con ICMP Echo Request para alertar."],
+  ventana_fuerza_bruta_seg: ["Ventana fuerza bruta SSH/RDP (s)", "Tiempo de agrupación para intentos de conexión a puertos 22 y 3389."],
+  umbral_fuerza_bruta: ["Umbral fuerza bruta SSH/RDP", "Intentos mínimos de conexión a puerto 22 o 3389 antes de alertar."],
+  umbral_mismo_puerto: ["Umbral sondeo mismo puerto", "Intentos repetidos hacia otros puertos TCP antes de alertar."],
   umbral_dns: ["Umbral consultas DNS", "Límite de consultas DNS por origen en la ventana antes de alertar."],
-  umbral_pps: ["Umbral de paquetes/s", "Volumen máximo de paquetes por segundo considerado normal."],
-  enfriamiento_seg: ["Enfriamiento (s)", "Intervalo mínimo entre alertas repetidas del mismo origen."],
+  umbral_pps: ["Umbral inundación SYN/ICMP (PPS)", "Paquetes SYN o ICMP por segundo hacia un mismo destino para alertar."],
+  enfriamiento_seg: ["Enfriamiento (s)", "Intervalo mínimo entre alertas repetidas del mismo evento."],
   lista_blanca: ["Lista blanca", "Direcciones IP excluidas de la generación de alertas."],
   notificar_severidad_minima: ["Severidad mínima a notificar", "Nivel mínimo requerido (baja, media o alta)."],
   inspeccion_dpi: ["Inspección profunda (DPI)", "Activa el análisis de carga útil (SQLi, XSS, RCE, escáneres). (1: activo, 0: inactivo)"],
